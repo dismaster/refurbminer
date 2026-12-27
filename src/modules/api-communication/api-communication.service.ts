@@ -2,8 +2,6 @@ import {
   Injectable,
   HttpException,
   HttpStatus,
-  Inject,
-  forwardRef,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
@@ -25,7 +23,6 @@ export class ApiCommunicationService {
 
   constructor(
     private readonly httpService: HttpService,
-    @Inject(forwardRef(() => LoggingService))
     private readonly loggingService: LoggingService,
   ) {
     this.apiUrl = process.env.API_URL || 'https://api.refurbminer.de';

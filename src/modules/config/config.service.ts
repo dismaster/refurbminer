@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, OnApplicationShutdown, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
 import { LoggingService } from '../logging/logging.service';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
@@ -91,7 +91,6 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
   private lastSyncSuccessAt?: string;
 
   constructor(
-    @Inject(forwardRef(() => LoggingService))
     private readonly loggingService: LoggingService,
     private readonly httpService: HttpService,
   ) {

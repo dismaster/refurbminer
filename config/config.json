@@ -3,6 +3,7 @@
   "rigId": "",
   "name": "Unnamed Rig",
   "minerSoftware": "ccminer",
+  "benchmark": false,
   "thresholds": {
     "maxCpuTemp": 85,
     "maxBatteryTemp": 45,

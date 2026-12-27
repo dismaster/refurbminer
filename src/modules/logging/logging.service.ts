@@ -1,9 +1,16 @@
-import { Injectable, Inject, forwardRef, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as dotenv from 'dotenv';
-import { ApiCommunicationService } from '../api-communication/api-communication.service';
-import { ConfigService } from '../config/config.service';
+// Type-only imports: these are erased at compile time, so they do NOT create a
+// runtime require. This breaks the circular require chain
+// (logging.service → api-communication.service → logging.service) that would
+// otherwise leave LoggingService undefined when ApiCommunicationService's
+// decorator metadata is evaluated. The services are resolved at runtime via
+// ModuleRef.get() using their string tokens (see getApiService/getConfigService).
+import type { ApiCommunicationService } from '../api-communication/api-communication.service';
+import type { ConfigService } from '../config/config.service';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 import { errMessage } from '../../shared/utils/error-message.util';
 
@@ -64,18 +71,13 @@ export class LoggingService implements OnApplicationShutdown {
   private readonly MAX_PENDING_LOGS = 500; // bound the retry queue
   private readonly IMMEDIATE_SEND_LEVELS: LogLevel[] = ['ERROR', 'WARN'];
 
-  // API service for sending logs (will be injected)
-  private apiService: ApiCommunicationService;
-  private configService: ConfigService;
+  // API/config services resolved lazily via ModuleRef to break the
+  // LoggingService ↔ ApiCommunicationService / ConfigService circular
+  // dependency (LoggingService is the bottom of the dependency chain).
+  private apiService?: ApiCommunicationService;
+  private configService?: ConfigService;
 
-  constructor(
-    @Inject(forwardRef(() => ApiCommunicationService))
-    apiService: ApiCommunicationService,
-    configService: ConfigService,
-  ) {
-    this.apiService = apiService;
-    this.configService = configService;
-    
+  constructor(private readonly moduleRef: ModuleRef) {
     this.logLevel = (process.env.LOG_LEVEL || DEFAULT_LOG_LEVEL).toUpperCase().trim();
     this.logToConsole = process.env.LOG_TO_CONSOLE === 'true';
     
@@ -84,6 +86,39 @@ export class LoggingService implements OnApplicationShutdown {
     this.backendLogLevel = (process.env.BACKEND_LOG_LEVEL || 'WARN').toUpperCase().trim();
 
     void this.ensureLogFileExists();
+  }
+
+  /**
+   * Lazily resolve ApiCommunicationService / ConfigService via ModuleRef.
+   *
+   * LoggingService sits at the bottom of the dependency chain, so injecting
+   * these directly would create a circular dependency. Resolving them on
+   * first use (they're only needed for backend log shipping, at runtime)
+   * breaks the cycle without forwardRef.
+   */
+  private getApiService(): ApiCommunicationService | undefined {
+    if (!this.apiService) {
+      try {
+        // Resolve by string token (not the class) so this file doesn't need a
+        // runtime import of ApiCommunicationService — that would recreate the
+        // circular require chain.
+        this.apiService = this.moduleRef.get('ApiCommunicationService', { strict: false });
+      } catch {
+        return undefined;
+      }
+    }
+    return this.apiService;
+  }
+
+  private getConfigService(): ConfigService | undefined {
+    if (!this.configService) {
+      try {
+        this.configService = this.moduleRef.get('ConfigService', { strict: false });
+      } catch {
+        return undefined;
+      }
+    }
+    return this.configService;
   }
 
   /** ✅ Ensure logs directory and file exist */
@@ -389,7 +424,9 @@ export class LoggingService implements OnApplicationShutdown {
    */
   private async flushBackendLogs(): Promise<void> {
     if (this.pendingLogs.length === 0) return;
-    if (!this.apiService || !this.configService) return;
+    const apiService = this.getApiService();
+    const configService = this.getConfigService();
+    if (!apiService || !configService) return;
 
     const logsToSend = [...this.pendingLogs];
     this.pendingLogs = [];
@@ -401,7 +438,7 @@ export class LoggingService implements OnApplicationShutdown {
     }
 
     try {
-      const config = await this.configService.getConfig();
+      const config = await configService.getConfig();
       if (!config?.minerId) return;
 
       // Send each log individually to match your backend's expected format
@@ -443,8 +480,10 @@ export class LoggingService implements OnApplicationShutdown {
       };
 
       // Use the existing logMinerError method with correct parameters
+      const apiService = this.getApiService();
+      if (!apiService) return;
       await withTimeout(
-        this.apiService.logMinerError(
+        apiService.logMinerError(
           minerId,
           logData.message,
           logData.stack || 'No stack trace',

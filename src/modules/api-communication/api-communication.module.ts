@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { Agent as HttpAgent } from 'http';
 import { Agent as HttpsAgent } from 'https';
@@ -31,7 +31,7 @@ const httpsAgent = new HttpsAgent({
       httpAgent,
       httpsAgent,
     }),
-    forwardRef(() => LoggingModule),
+    LoggingModule,
   ],
   providers: [ApiCommunicationService],
   controllers: [ApiCommunicationController],

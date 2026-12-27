@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule as NestConfigModule } from '@nestjs/config';
 import { Agent as HttpAgent } from 'http';
 import { Agent as HttpsAgent } from 'https';
@@ -26,7 +26,7 @@ const httpsAgent = new HttpsAgent({
 @Module({
   imports: [
     NestConfigModule.forRoot(), 
-    forwardRef(() => LoggingModule),
+    LoggingModule,
     HttpModule.register({
       timeout: 30000,
       maxRedirects: 5,
