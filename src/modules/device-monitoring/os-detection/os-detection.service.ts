@@ -5,6 +5,7 @@ import * as os from 'os';
 import { exec } from 'child_process';
 import { HardwareInfoUtil } from '../../telemetry/utils/hardware/hardware-info.util';
 import { promisify } from 'util';
+import { fileExists as fileExistsUtil } from '../../../shared/utils/file-exists.util';
 
 const execAsync = promisify(exec);
 
@@ -30,12 +31,7 @@ export class OsDetectionService implements OnModuleInit {
   }
 
   private async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
 
   private async readFileTrim(filePath: string): Promise<string> {

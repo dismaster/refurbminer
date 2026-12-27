@@ -8,6 +8,8 @@ import * as fs from 'fs';
 import { exec, ExecOptionsWithStringEncoding } from 'child_process';
 import * as dotenv from 'dotenv';
 import { promisify } from 'util';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 
 type ExecOptionsString = Omit<ExecOptionsWithStringEncoding, 'encoding'> & {
   encoding?: BufferEncoding;
@@ -42,12 +44,7 @@ export class BootstrapService implements OnModuleInit {
   private readonly configPath = 'config/config.json'; // ✅ Define configPath
 
   private async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
 
   constructor(
@@ -108,23 +105,49 @@ export class BootstrapService implements OnModuleInit {
         'bootstrap',
       );
 
+      // Bound the registration loop: a max-attempts cap with escalating backoff
+      // and per-attempt error handling. Previously this spun forever when the
+      // backend was unreachable (app never finished booting) and a single
+      // rejection (e.g. the 30s race) crashed startup instead of retrying.
+      const MAX_REGISTRATION_ATTEMPTS = 10;
+      let registrationAttempt = 0;
+      let registrationDelay = 10000;
+
       while (!validMinerID) {
-        validMinerID = await Promise.race([
-          this.registerMiner(),
-          new Promise<boolean>((_, reject) =>
-            setTimeout(
-              () => reject(new Error('Miner registration timeout after 30 seconds')),
-              30000,
-            ),
-          ),
-        ]);
-        if (!validMinerID) {
+        registrationAttempt++;
+        if (registrationAttempt > MAX_REGISTRATION_ATTEMPTS) {
           this.loggingService.log(
-            'Waiting for backend-assigned minerId. Retrying registration in 10 seconds...',
+            `❌ Registration failed after ${MAX_REGISTRATION_ATTEMPTS} attempts. Continuing without minerId so the app stays responsive; it will retry on a later config sync.`,
             'ERROR',
             'bootstrap',
           );
-          await new Promise((res) => setTimeout(res, 10000));
+          break;
+        }
+
+        try {
+          validMinerID = await withTimeout(
+            this.registerMiner(),
+            30000,
+            'Miner registration timeout after 30 seconds',
+          );
+        } catch (error) {
+          this.loggingService.log(
+            `⚠️ Registration attempt ${registrationAttempt} failed: ${error instanceof Error ? error.message : String(error)}`,
+            'WARN',
+            'bootstrap',
+          );
+          validMinerID = false;
+        }
+
+        if (!validMinerID) {
+          this.loggingService.log(
+            `Waiting for backend-assigned minerId. Retrying registration in ${Math.round(registrationDelay / 1000)} seconds...`,
+            'ERROR',
+            'bootstrap',
+          );
+          await new Promise((res) => setTimeout(res, registrationDelay));
+          // Escalating backoff, capped at 60s
+          registrationDelay = Math.min(Math.round(registrationDelay * 1.5), 60000);
         }
       }
     } // --- END ENFORCE ---

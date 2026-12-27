@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
 import * as fs from 'fs';
 import { LoggingService } from '../logging/logging.service';
 import * as dotenv from 'dotenv';
@@ -114,7 +115,7 @@ export class ApiCommunicationService {
       // Add timeout protection to prevent hanging
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
+          (await withTimeout(
             firstValueFrom(
               this.httpService.post(
                 url,
@@ -128,13 +129,9 @@ export class ApiCommunicationService {
                 },
               ),
             ),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Registration timeout after 30 seconds')),
-                30000,
-              ),
-            ),
-          ])) as any,
+            30000,
+            'Registration timeout after 30 seconds',
+          )) as any,
         'Registration',
         2,
       );
@@ -180,22 +177,16 @@ export class ApiCommunicationService {
     try {
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
+          (await withTimeout(
             firstValueFrom(
-              this.httpService.get(
-                `${this.apiUrl}/api/miners/config?rigToken=${this.rigToken}`,
-                {
-                  timeout: 15000,
-                },
-              ),
+              this.httpService.get(`${this.apiUrl}/api/miners/config`, {
+                timeout: 15000,
+                headers: { 'rig-token': this.rigToken },
+              }),
             ),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Config fetch timeout after 15 seconds')),
-                15000,
-              ),
-            ),
-          ])) as any,
+            15000,
+            'Config fetch timeout after 15 seconds',
+          )) as any,
         'Config fetch',
       );
 
@@ -235,7 +226,7 @@ export class ApiCommunicationService {
       // Add timeout protection to prevent hanging
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
+          (await withTimeout(
             firstValueFrom(
               this.httpService.put(
                 url,
@@ -249,14 +240,9 @@ export class ApiCommunicationService {
                 },
               ),
             ),
-            new Promise((_, reject) =>
-              setTimeout(
-                () =>
-                  reject(new Error('Telemetry update timeout after 15 seconds')),
-                15000,
-              ),
-            ),
-          ])) as any,
+            15000,
+            'Telemetry update timeout after 15 seconds',
+          )) as any,
         'Telemetry update',
       );
 
@@ -289,25 +275,22 @@ export class ApiCommunicationService {
   /** 📝 Fetch flightsheet (mining configuration) */
   async getFlightsheet(minerId?: string): Promise<any> {
     try {
-      let url = `${this.apiUrl}/api/miners/flightsheet?rigToken=${this.rigToken}`;
+      let url = `${this.apiUrl}/api/miners/flightsheet`;
       if (minerId) {
-        url += `&minerId=${minerId}`;
+        url += `?minerId=${minerId}`;
       }
 
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
-            firstValueFrom(this.httpService.get(url)),
-            new Promise((_, reject) =>
-              setTimeout(
-                () =>
-                  reject(
-                    new Error('Flightsheet fetch timeout after 15 seconds'),
-                  ),
-                15000,
-              ),
+          (await withTimeout(
+            firstValueFrom(
+              this.httpService.get(url, {
+                headers: { 'rig-token': this.rigToken },
+              }),
             ),
-          ])) as any,
+            15000,
+            'Flightsheet fetch timeout after 15 seconds',
+          )) as any,
         'Flightsheet fetch',
       );
 
@@ -343,7 +326,7 @@ export class ApiCommunicationService {
     try {
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
+          (await withTimeout(
             firstValueFrom(
               this.httpService.post(`${this.apiUrl}/api/miners/error`, {
                 minerId,
@@ -352,13 +335,9 @@ export class ApiCommunicationService {
                 additionalInfo,
               }),
             ),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Error logging timeout after 10 seconds')),
-                10000,
-              ),
-            ),
-          ])) as any,
+            10000,
+            'Error logging timeout after 10 seconds',
+          )) as any,
         'Error logging',
         1,
       );
@@ -408,7 +387,7 @@ export class ApiCommunicationService {
       // Add timeout protection to prevent hanging
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
+          (await withTimeout(
             firstValueFrom(
               this.httpService.get(url, {
                 headers: {
@@ -417,13 +396,9 @@ export class ApiCommunicationService {
                 timeout: 10000, // 10 second timeout
               }),
             ),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('API request timeout after 10 seconds')),
-                10000,
-              ),
-            ),
-          ])) as any,
+            10000,
+            'API request timeout after 10 seconds',
+          )) as any,
         'Actions fetch',
         1,
       );
@@ -477,7 +452,7 @@ export class ApiCommunicationService {
 
       const response = await this.withRetry(
         async () =>
-          (await Promise.race([
+          (await withTimeout(
             firstValueFrom(
               this.httpService.put(
                 url,
@@ -489,16 +464,9 @@ export class ApiCommunicationService {
                 },
               ),
             ),
-            new Promise((_, reject) =>
-              setTimeout(
-                () =>
-                  reject(
-                    new Error('Action status update timeout after 10 seconds'),
-                  ),
-                10000,
-              ),
-            ),
-          ])) as any,
+            10000,
+            'Action status update timeout after 10 seconds',
+          )) as any,
         'Action status update',
         1,
       );

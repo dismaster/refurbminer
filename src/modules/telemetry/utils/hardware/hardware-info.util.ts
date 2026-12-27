@@ -5,6 +5,7 @@ import * as path from 'path';
 import { MemoryInfoUtil } from './memory-info.util';
 import { StorageInfoUtil } from './storage-info.util';
 import { promisify } from 'util';
+import { fileExists as fileExistsUtil } from '../../../../shared/utils/file-exists.util';
 
 const execAsync = promisify(exec);
 
@@ -27,12 +28,7 @@ export class HardwareInfoUtil {
   }
 
   private static async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
 
   private static async readFile(filePath: string): Promise<string> {

@@ -4,6 +4,8 @@ import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import * as fs from 'fs';
 import * as path from 'path';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 
 interface SchedulePeriod {
   startTime: string;
@@ -116,12 +118,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
   async onModuleInit() {
     // Create config directory if it doesn't exist
@@ -343,23 +340,25 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
         'config',
       );
 
-      // Get miner configuration from API
-      const url = `${this.apiUrl}/api/miners/config?rigToken=${rigToken}&minerId=${currentConfig.minerId}`;
+      // Get miner configuration from API. The rigToken is sent via the
+      // rig-token header (not the query string) so it isn't persisted to
+      // server/proxy access logs.
+      const url = `${this.apiUrl}/api/miners/config?minerId=${currentConfig.minerId}`;
       this.loggingService.log(
-        `📡 Fetching config from: ${url}`,
+        `📡 Fetching config from: ${this.apiUrl}/api/miners/config (minerId=${currentConfig.minerId})`,
         'DEBUG',
         'config',
       );
 
-      const response = (await Promise.race([
-        firstValueFrom(this.httpService.get(url)),
-        new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error('Config sync timeout after 20 seconds')),
-            20000,
-          ),
+      const response = (await withTimeout(
+        firstValueFrom(
+          this.httpService.get(url, {
+            headers: { 'rig-token': rigToken },
+          }),
         ),
-      ])) as any;
+        20000,
+        'Config sync timeout after 20 seconds',
+      )) as any;
 
       if (response.status !== 200) {
         throw new Error(`API returned ${response.status}`);
@@ -647,6 +646,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
         rigId: currentConfig.rigId || '',
         name: currentConfig.name || 'Unnamed Rig',
         minerSoftware: currentConfig.minerSoftware, // Preserve mining software selection
+        benchmark: currentConfig.benchmark ?? false, // Preserve benchmark flag (was previously dropped)
         thresholds: {
           maxCpuTemp: currentConfig.thresholds?.maxCpuTemp ?? 85,
           maxBatteryTemp: currentConfig.thresholds?.maxBatteryTemp ?? 45,
@@ -708,12 +708,11 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
       }
 
       // Get all files in the directory with timeout protection
-      const files = await Promise.race([
+      const files = await withTimeout(
         fs.promises.readdir(dirPath),
-        new Promise<string[]>((_, reject) =>
-          setTimeout(() => reject(new Error('Directory read timeout')), 5000),
-        ),
-      ]);
+        5000,
+        'Directory read timeout',
+      );
 
       // Filter for backup files matching our pattern with better validation
       const backupFiles = files
@@ -760,15 +759,11 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
           try {
             // Check if file still exists before attempting to delete
             if (await this.fileExists(file.path)) {
-              await Promise.race([
+              await withTimeout(
                 fs.promises.unlink(file.path),
-                new Promise((_, reject) =>
-                  setTimeout(
-                    () => reject(new Error('Config file deletion timeout after 5 seconds')),
-                    5000,
-                  ),
-                ),
-              ]);
+                5000,
+                'Config file deletion timeout after 5 seconds',
+              );
               this.loggingService.log(
                 `🗑️ Removed old config backup: ${file.name}`,
                 'DEBUG',
@@ -795,14 +790,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
 
         // Wait for all deletions with timeout protection
         const results = await Promise.allSettled(
-          deletePromises.map((p) =>
-            Promise.race([
-              p,
-              new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Delete timeout')), 10000),
-              ),
-            ]),
-          ),
+          deletePromises.map((p) => withTimeout(p, 10000, 'Delete timeout')),
         );
 
         // Log summary of cleanup results

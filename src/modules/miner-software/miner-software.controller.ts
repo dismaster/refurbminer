@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Param, Body } from '@nestjs/common';
 import { MinerSoftwareService } from './miner-software.service';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
 
 @Controller('miner-software')
 export class MinerSoftwareController {
@@ -10,15 +11,11 @@ export class MinerSoftwareController {
    */
   @Get('compatibility')
   async getCompatibility() {
-    const compatibility = await Promise.race([
+    const compatibility = await withTimeout(
       this.minerSoftwareService.checkCPUCompatibility(),
-      new Promise<any>((_, reject) =>
-        setTimeout(
-          () => reject(new Error('CPU compatibility check timeout after 15 seconds')),
-          15000,
-        ),
-      ),
-    ]);
+      15000,
+      'CPU compatibility check timeout after 15 seconds',
+    );
     return {
       compatible: compatibility.hasAES && compatibility.is64Bit,
       details: compatibility,
@@ -30,15 +27,11 @@ export class MinerSoftwareController {
    */
   @Get('status')
   async getAllMinersStatus() {
-    return await Promise.race([
+    return await withTimeout(
       this.minerSoftwareService.getAllMinersStatus(),
-      new Promise<any>((_, reject) =>
-        setTimeout(
-          () => reject(new Error('All miners status check timeout after 20 seconds')),
-          20000,
-        ),
-      ),
-    ]);
+      20000,
+      'All miners status check timeout after 20 seconds',
+    );
   }
 
   /**
@@ -147,7 +140,18 @@ export class MinerSoftwareController {
   async getRecommendedCcminerBranch() {
     const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
     const branch = await this.minerSoftwareService.selectCcminerBranch(compatibility);
-    
+
+    if (compatibility.isTermux) {
+      return {
+        recommendedBranch: 'percore-on-device-build',
+        compatibility,
+        downloadUrl: 'SOURCE_BUILD',
+        note:
+          'Termux builds zzpajk/ccminer-ARM-percore on-device (per-core tuned, VerusHash 2.3); ' +
+          'Darktron pre-compiled binaries are used only as fallback.',
+      };
+    }
+
     return {
       recommendedBranch: branch,
       compatibility,

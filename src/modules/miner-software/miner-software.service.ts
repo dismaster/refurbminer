@@ -5,6 +5,8 @@ import { ConfigService } from '../config/config.service';
 import { exec } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 import { promisify } from 'util';
 import {
   MinerInfo,
@@ -17,6 +19,19 @@ import {
 export class MinerSoftwareService {
   private readonly supportedMiners = ['ccminer', 'xmrig'];
   private readonly appsDir = path.join(process.cwd(), 'apps');
+
+  // Oink70 ccminer fork: VerusHash 2.3 support + fresh version string
+  // (some pools block older miner-reported versions). Windows assets only.
+  private static readonly OINK70_CCMINER_RELEASE =
+    'https://github.com/Oink70/ccminer-verus/releases/latest/download';
+  // monkins1010 upstream, kept as last-resort fallback (VerusHash 2.2 only)
+  private static readonly MONKINS_CCMINER_ZIP =
+    'https://github.com/monkins1010/ccminer/releases/latest/download/ccminer_CPU_3.8.3.zip';
+  // zzpajk ccminer-ARM-percore: per-core tuned Verus miner, built on-device
+  // in Termux (takes several minutes). VerusHash 2.2/2.3 auto-switch.
+  private static readonly PERCORE_TERMUX_INSTALL =
+    'https://raw.githubusercontent.com/zzpajk/ccminer-ARM-percore/main/tools/termux-install.sh';
+  private static readonly PERCORE_REPO_DIR = `${process.env.HOME || '~'}/ccminer`;
 
   private readonly execAsync = promisify(exec);
 
@@ -36,12 +51,7 @@ export class MinerSoftwareService {
   }
 
   private async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
 
   private async isExecutable(filePath: string): Promise<boolean> {
@@ -207,15 +217,11 @@ export class MinerSoftwareService {
       return { valid: false, issues, recommendations };
     }
 
-    const compatibility = await Promise.race([
+    const compatibility = await withTimeout(
       this.checkCPUCompatibility(),
-      new Promise<any>((_, reject) =>
-        setTimeout(
-          () => reject(new Error('CPU compatibility check timeout after 15 seconds')),
-          15000,
-        ),
-      ),
-    ]);
+      15000,
+      'CPU compatibility check timeout after 15 seconds',
+    );
     const minerInfo = await this.getMinerInfo(minerName);
 
     // Check CPU compatibility
@@ -279,17 +285,19 @@ export class MinerSoftwareService {
       if (architecture !== 'x64' && architecture !== 'x86_64') {
         return null;
       }
+      // Oink70 fork (VerusHash 2.3); the app probes AVX2 first and falls back
+      // to the monkins1010 zip if neither Oink70 asset works.
       return {
-        url: 'https://github.com/monkins1010/ccminer/releases/latest/download/ccminer_CPU_3.8.3.zip',
-        filename: 'ccminer_CPU_3.8.3.zip',
-        needsExtraction: true,
+        url: `${MinerSoftwareService.OINK70_CCMINER_RELEASE}/ccminer_win-AVX2.exe`,
+        filename: 'ccminer_win-AVX2.exe',
+        needsExtraction: false,
       };
     }
 
-    // Handle Termux specifically
+    // Handle Termux specifically: per-core tuned build compiled on-device
     if (isTermux) {
       return {
-        url: 'SOURCE_BUILD', // Indicates needs source build
+        url: 'SOURCE_BUILD', // built on-device from zzpajk/ccminer-ARM-percore
         filename: 'ccminer',
         needsExtraction: false,
       };
@@ -298,15 +306,15 @@ export class MinerSoftwareService {
     // Handle different OS types based on your installer logic
     if (os === 'linux') {
       if (architecture === 'arm64' || architecture === 'aarch64') {
-        // ARM64 Linux - may need source build for optimal performance
+        // ARM64 Linux - pre-compiled per-CPU builds from Darktron
         return {
-          url: 'https://github.com/tpruvot/ccminer/releases/download/v3.8.3/ccminer-linux-arm64',
+          url: 'https://raw.githubusercontent.com/Darktron/pre-compiled/generic/ccminer',
           filename: 'ccminer',
           needsExtraction: false,
         };
       } else if (architecture === 'x64' || architecture === 'x86_64') {
         return {
-          url: 'https://github.com/tpruvot/ccminer/releases/download/v3.8.3/ccminer-linux-x64',
+          url: 'https://raw.githubusercontent.com/Darktron/pre-compiled/generic/ccminer',
           filename: 'ccminer',
           needsExtraction: false,
         };
@@ -367,15 +375,11 @@ export class MinerSoftwareService {
 
     for (const minerName of this.supportedMiners) {
       const info = await this.getMinerInfo(minerName);
-      const validation = await Promise.race([
+      const validation = await withTimeout(
         this.validateMiner(minerName),
-        new Promise<any>((_, reject) =>
-          setTimeout(
-            () => reject(new Error(`Miner validation timeout for ${minerName} after 10 seconds`)),
-            10000,
-          ),
-        ),
-      ]);
+        10000,
+        `Miner validation timeout for ${minerName} after 10 seconds`,
+      );
       
       result[minerName] = {
         ...info,
@@ -577,18 +581,109 @@ export class MinerSoftwareService {
   }
 
   /**
+   * Build the per-core tuned Verus ccminer (zzpajk/ccminer-ARM-percore) on-device.
+   * Termux only. The install script updates packages, clones the repo into
+   * ~/ccminer, compiles with clang and leaves the binary at ~/ccminer/ccminer-verus.
+   * Takes several minutes; re-running it updates and rebuilds in place.
+   */
+  private async buildPercoreCcminerTermux(): Promise<boolean> {
+    const installScript = path.join(process.env.HOME || '~', 'termux-install.sh');
+
+    try {
+      this.loggingService.log(
+        'Downloading Termux install script for ccminer-ARM-percore...',
+        'INFO',
+        'miner-software',
+      );
+      await this.execCommand(
+        `curl -fsSL ${MinerSoftwareService.PERCORE_TERMUX_INSTALL} -o "${installScript}" || ` +
+          `wget -qO "${installScript}" ${MinerSoftwareService.PERCORE_TERMUX_INSTALL}`,
+        120000,
+      );
+
+      this.loggingService.log(
+        'Building ccminer-ARM-percore on-device (this can take 5-15 minutes)...',
+        'INFO',
+        'miner-software',
+      );
+      // Generous timeout: package update + full clang build on a phone.
+      await this.execCommand(`bash "${installScript}"`, 1500000);
+
+      const builtBinary = path.join(MinerSoftwareService.PERCORE_REPO_DIR, 'ccminer-verus');
+      if (!(await this.fileExists(builtBinary))) {
+        this.loggingService.log(
+          'Build finished but ccminer-verus binary not found in ~/ccminer',
+          'WARN',
+          'miner-software',
+        );
+        return false;
+      }
+
+      this.loggingService.log(
+        `Per-core ccminer build succeeded: ${builtBinary}`,
+        'INFO',
+        'miner-software',
+      );
+      return true;
+    } catch (error) {
+      this.loggingService.log(
+        `Failed to build per-core ccminer on Termux: ${error.message}`,
+        'WARN',
+        'miner-software',
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Download a pre-compiled ccminer from Darktron/pre-compiled (per-CPU branch).
+   * Used for non-Termux Linux systems and as Termux fallback.
+   */
+  private async downloadDarktronCcminer(ccBranch: string, ccminerPath: string): Promise<void> {
+    const branchUrl = `https://raw.githubusercontent.com/Darktron/pre-compiled/${ccBranch}/ccminer`;
+
+    try {
+      // Test if branch URL is accessible
+      const testCommand = `wget -q --spider "${branchUrl}"`;
+      await this.execCommand(testCommand, 10000);
+
+      this.loggingService.log(
+        `Downloading ccminer from branch: ${ccBranch}`,
+        'INFO',
+        'miner-software',
+      );
+    } catch {
+      this.loggingService.log(
+        `Branch ${ccBranch} not available, falling back to generic`,
+        'WARN',
+        'miner-software',
+      );
+      // Fallback to generic version
+      const genericUrl = `https://raw.githubusercontent.com/Darktron/pre-compiled/generic/ccminer`;
+
+      const downloadCommand = `wget -q -O "${ccminerPath}" "${genericUrl}"`;
+      await this.execCommand(downloadCommand, 60000);
+      await this.execCommand(`chmod +x "${ccminerPath}"`);
+      return;
+    }
+
+    // Download the ccminer binary
+    const downloadCommand = `wget -q -O "${ccminerPath}" "${branchUrl}"`;
+    await this.execCommand(downloadCommand, 60000);
+
+    // Set executable permissions (Unix-like systems only)
+    await this.execCommand(`chmod +x "${ccminerPath}"`);
+  }
+
+  /**
    * Verify ccminer branch availability and download
    */
   async downloadOptimalCcminer(compatibility: SystemCompatibility): Promise<boolean> {
-    const ccBranch = await Promise.race([
+    const ccBranch = await withTimeout(
       this.selectCcminerBranch(compatibility),
-      new Promise<any>((_, reject) =>
-        setTimeout(
-          () => reject(new Error('CCMiner branch selection timeout after 10 seconds')),
-          10000,
-        ),
-      ),
-    ]);
+      10000,
+      'CCMiner branch selection timeout after 10 seconds',
+    );
     const ccminerDir = path.join(this.appsDir, 'ccminer');
     const ccminerPath = path.join(ccminerDir, this.getMinerExecutableName('ccminer'));
     const configPath = path.join(ccminerDir, 'config.json');
@@ -598,51 +693,84 @@ export class MinerSoftwareService {
       await fs.promises.mkdir(ccminerDir, { recursive: true });
 
       if (process.platform === 'win32') {
-        const zipUrl = 'https://github.com/monkins1010/ccminer/releases/latest/download/ccminer_CPU_3.8.3.zip';
-        const zipPath = path.join(ccminerDir, 'ccminer_CPU_3.8.3.zip');
+        // Oink70 fork first: VerusHash 2.3 + version string fresh enough for
+        // pools that block older ccminer versions. AVX2 build is probed with a
+        // real run; on CPUs without AVX2 it crashes, so fall back to nonAVX,
+        // then to the monkins1010 zip as a last resort.
+        const oinkAssets = ['ccminer_win-AVX2.exe', 'ccminer_win-nonAVX.exe'];
+        let installed = false;
+        let lastError = '';
 
-        const downloadCommand = `powershell -Command "Invoke-WebRequest -Uri '${zipUrl}' -OutFile '${zipPath}'"`;
-        await this.execCommand(downloadCommand, 60000);
-
-        const extractCommand = `powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${ccminerDir}' -Force"`;
-        await this.execCommand(extractCommand, 60000);
-
-        const locateExeCommand = `powershell -Command "$exe = Get-ChildItem -Path '${ccminerDir}' -Recurse -Filter 'ccminer*.exe' | Select-Object -First 1; if (!$exe) { throw 'ccminer.exe not found after extraction' }; Copy-Item $exe.FullName '${ccminerPath}' -Force"`;
-        await this.execCommand(locateExeCommand, 60000);
-      } else {
-        // Check if selected branch is available
-        const branchUrl = `https://raw.githubusercontent.com/Darktron/pre-compiled/${ccBranch}/ccminer`;
-
-        try {
-          // Test if branch URL is accessible
-          const testCommand = `wget -q --spider "${branchUrl}"`;
-          await this.execCommand(testCommand, 10000);
-
-          this.loggingService.log(
-            `Downloading ccminer from branch: ${ccBranch}`,
-            'INFO',
-            'miner-software'
-          );
-        } catch {
-          this.loggingService.log(
-            `Branch ${ccBranch} not available, falling back to generic`,
-            'WARN',
-            'miner-software'
-          );
-          // Fallback to generic version
-          const genericUrl = `https://raw.githubusercontent.com/Darktron/pre-compiled/generic/ccminer`;
-
-          const downloadCommand = `wget -q -O "${ccminerPath}" "${genericUrl}"`;
-          await this.execCommand(downloadCommand, 60000);
+        for (const asset of oinkAssets) {
+          const exeUrl = `${MinerSoftwareService.OINK70_CCMINER_RELEASE}/${asset}`;
+          const tmpExe = path.join(ccminerDir, asset);
+          try {
+            await this.execCommand(
+              `powershell -Command "Invoke-WebRequest -Uri '${exeUrl}' -OutFile '${tmpExe}'"`,
+              120000,
+            );
+            await this.execCommand(
+              `powershell -Command "Copy-Item -Path '${tmpExe}' -Destination '${ccminerPath}' -Force"`,
+              30000,
+            );
+            await this.execCommand(`"${ccminerPath}" --version`, 15000);
+            this.loggingService.log(
+              `Installed Oink70 ccminer (${asset}, VerusHash 2.3)`,
+              'INFO',
+              'miner-software',
+            );
+            installed = true;
+            break;
+          } catch (error) {
+            lastError = error.message;
+            this.loggingService.log(
+              `Oink70 ccminer asset ${asset} failed: ${error.message}`,
+              'WARN',
+              'miner-software',
+            );
+          }
         }
 
-        // Download the ccminer binary
-        const downloadCommand = `wget -q -O "${ccminerPath}" "${branchUrl}"`;
-        
-        await this.execCommand(downloadCommand, 60000);
+        if (!installed) {
+          this.loggingService.log(
+            `Falling back to monkins1010 ccminer zip: ${lastError}`,
+            'WARN',
+            'miner-software',
+          );
+          const zipUrl = MinerSoftwareService.MONKINS_CCMINER_ZIP;
+          const zipPath = path.join(ccminerDir, 'ccminer_CPU_3.8.3.zip');
 
-        // Set executable permissions (Unix-like systems only)
-        await this.execCommand(`chmod +x "${ccminerPath}"`);
+          const downloadCommand = `powershell -Command "Invoke-WebRequest -Uri '${zipUrl}' -OutFile '${zipPath}'"`;
+          await this.execCommand(downloadCommand, 60000);
+
+          const extractCommand = `powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${ccminerDir}' -Force"`;
+          await this.execCommand(extractCommand, 60000);
+
+          const locateExeCommand = `powershell -Command "$exe = Get-ChildItem -Path '${ccminerDir}' -Recurse -Filter 'ccminer*.exe' | Select-Object -First 1; if (!$exe) { throw 'ccminer.exe not found after extraction' }; Copy-Item $exe.FullName '${ccminerPath}' -Force"`;
+          await this.execCommand(locateExeCommand, 60000);
+        }
+      } else if (compatibility.isTermux) {
+        // Termux: per-core tuned Verus miner with VerusHash 2.3 support,
+        // compiled on-device. Falls back to the pre-compiled Darktron binary
+        // if the build fails.
+        const percoreBuilt = await this.buildPercoreCcminerTermux();
+
+        if (percoreBuilt) {
+          await this.execCommand(
+            `cp -f "${MinerSoftwareService.PERCORE_REPO_DIR}/ccminer-verus" "${ccminerPath}"`,
+            30000,
+          );
+          await this.execCommand(`chmod +x "${ccminerPath}"`);
+        } else {
+          this.loggingService.log(
+            'Falling back to Darktron pre-compiled ccminer binary',
+            'WARN',
+            'miner-software',
+          );
+          await this.downloadDarktronCcminer(ccBranch, ccminerPath);
+        }
+      } else {
+        await this.downloadDarktronCcminer(ccBranch, ccminerPath);
       }
 
       // Download default config if it doesn't exist
@@ -656,7 +784,7 @@ export class MinerSoftwareService {
       }
 
       this.loggingService.log(
-        `Successfully downloaded optimal ccminer for branch: ${ccBranch}`,
+        'Successfully installed optimal ccminer for this system',
         'INFO',
         'miner-software'
       );

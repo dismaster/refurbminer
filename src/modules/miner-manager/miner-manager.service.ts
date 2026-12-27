@@ -10,6 +10,8 @@ import { ApiCommunicationService } from '../api-communication/api-communication.
 import { MinerSoftwareService } from '../miner-software/miner-software.service';
 import { NetworkMonitoringService } from '../device-monitoring/network-monitoring/network-monitoring.service';
 import { exec, spawn, ChildProcess } from 'child_process';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -45,6 +47,18 @@ export class MinerManagerService
   private minerRunningCache?: { value: boolean; timestamp: number };
   private readonly MINER_RUNNING_TTL = 15000; // 15 seconds
 
+  /**
+   * Refresh the miner-running cache by performing a real check.
+   *
+   * The synchronous isMinerRunning() returns false on a cold/expired cache,
+   * which is wrong for decision points that run in async contexts (bootstrap,
+   * benchmark auto-start) — a cold cache would make it start a miner that is
+   * already running. Call this before such decisions to get an accurate value.
+   */
+  private async refreshMinerRunning(): Promise<boolean> {
+    return this.isMinerRunningAsync();
+  }
+
   private lastScheduleCheck: Date | null = null;
   private crashCount = 0;
   private readonly MAX_CRASHES = 3;
@@ -59,6 +73,11 @@ export class MinerManagerService
   private lastRestartTime?: Date;
   private readonly RESTART_COOLDOWN = 5 * 60 * 1000; // 5 minutes between restarts
 
+  // Scheduled-restart matching: fire once per scheduled time per day, using a
+  // small window so a missed 60s tick doesn't skip the restart entirely.
+  private readonly RESTART_MATCH_WINDOW_MS = 2 * 60 * 1000; // 2 minutes
+  private readonly firedScheduledRestarts = new Set<string>();
+
   // Track miner software changes to trigger restarts
   private currentMinerSoftware?: string;
 
@@ -68,7 +87,7 @@ export class MinerManagerService
   private readonly BENCHMARK_STARTUP_GRACE = 2 * 60 * 1000; // 2 minutes grace period for benchmark startup
 
   // Prevent multiple simultaneous auto-starts
-  private isAutoStarting: boolean = false;
+  // (retained for symmetry; no longer used by shouldBeMining)
 
   private lastMinerStartAt?: string;
 
@@ -131,34 +150,6 @@ export class MinerManagerService
     }
   }
 
-  private async initializeMiner(): Promise<void> {
-    try {
-      // Clean up any existing miner sessions first
-      this.cleanupAllMinerSessions();
-
-      const miner = await this.getMinerFromFlightsheet();
-      if (!miner) {
-        const error =
-          'No miner found from flightsheet. Will try again after flightsheet is fetched.';
-        this.loggingService.log(`⚠️ ${error}`, 'WARN', 'miner-manager');
-        // Don't log as error since this is expected before flightsheet is fetched
-        return;
-      }
-
-      this.loggingService.log(
-        `✅ Detected miner: ${miner}`,
-        'INFO',
-        'miner-manager',
-      );
-      // No longer fetch flightsheet here - it will be triggered after registration
-      void this.startMiner();
-    } catch (error) {
-      await this.logMinerError(
-        `Initialization failed: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack || '' : '',
-      );
-    }
-  }
   private initializeMonitoring(): void {
     // Consolidated main monitoring interval - staggered operations
     this.mainMonitoringInterval = setInterval(() => {
@@ -205,15 +196,11 @@ export class MinerManagerService
 
       // Add timeout protection for config sync to prevent hanging
       try {
-        await Promise.race([
+        await withTimeout(
           this.configService.syncConfigWithApi(),
-          new Promise((_, reject) =>
-            setTimeout(
-              () => reject(new Error('Config sync timeout after 30 seconds')),
-              30000,
-            ),
-          ),
-        ]);
+          30000,
+          'Config sync timeout after 30 seconds',
+        );
       } catch (error: any) {
         if (error.message?.includes('timeout')) {
           this.loggingService.log(
@@ -1003,12 +990,7 @@ export class MinerManagerService
   }
 
   private async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
 
   private async safeUnlink(filePath: string): Promise<void> {
@@ -1250,18 +1232,6 @@ export class MinerManagerService
   }
 
   /**
-   * Get error patterns specific to each miner
-   * @deprecated Use getNetworkErrorPatterns() and getCriticalErrorPatterns() instead
-   */
-  private getErrorPatterns(minerSoftware?: string): RegExp[] {
-    // Combine network and critical errors for backward compatibility
-    return [
-      ...this.getNetworkErrorPatterns(),
-      ...this.getCriticalErrorPatterns(minerSoftware),
-    ];
-  }
-
-  /**
    * Check if there's recent mining activity in the output
    */
   private checkForRecentMinerActivity(
@@ -1392,30 +1362,18 @@ export class MinerManagerService
       return true;
     }
 
-    // If benchmark is active, bypass all scheduling and always mine
+    // If benchmark is active, bypass all scheduling and always mine.
+    // NOTE: this is a pure predicate. It must not start the miner as a side
+    // effect — callers that need to ensure the miner is running (health check,
+    // bootstrap) do so explicitly. Previously this fired startMiner() from a
+    // setTimeout, which meant even a GET /status or GET /health query could
+    // launch the miner.
     if (config.benchmark === true) {
       this.loggingService.log(
         '🚀 Benchmark mode active - bypassing schedules and ensuring mining',
         'DEBUG',
         'miner-manager',
       );
-
-      // Auto-start miner if benchmark mode is active but miner is not running
-      if (!this.isMinerRunning() && !this.isAutoStarting) {
-        this.isAutoStarting = true;
-        // Use setTimeout to avoid blocking the shouldBeMining call
-        setTimeout(() => {
-          this.loggingService.log(
-            '🚀 Auto-starting miner for benchmark mode',
-            'INFO',
-            'miner-manager',
-          );
-          void this.startMiner().finally(() => {
-            this.isAutoStarting = false;
-          });
-        }, 1000);
-      }
-
       return true;
     }
 
@@ -1677,44 +1635,6 @@ export class MinerManagerService
     return available;
   }
 
-  private isScreenAvailableSync(): boolean {
-    if (this.isScreenAvailabilityCacheValid()) {
-      return this.screenAvailabilityCache?.value ?? false;
-    }
-
-    return false;
-  }
-
-  /**
-   * Get the count of running miner sessions
-   */
-  public async getMinerSessionCount(): Promise<number> {
-    try {
-      if (!(await this.isScreenAvailable())) {
-        return 0;
-      }
-
-      const output = await this.execCommand(`screen -ls | grep ${this.minerScreen}`, 5000);
-
-      if (!output.trim()) {
-        return 0;
-      }
-
-      const lines = output.split('\n');
-      let count = 0;
-
-      for (const line of lines) {
-        if (line.match(/^\s*\d+\.miner-session/)) {
-          count++;
-        }
-      }
-
-      return count;
-    } catch {
-      return 0;
-    }
-  }
-
   private async getMinerSessionCountAsync(): Promise<number> {
     try {
       const output = await this.execCommand('screen -ls', 5000);
@@ -1737,6 +1657,24 @@ export class MinerManagerService
     } catch {
       return 0;
     }
+  }
+
+  /**
+   * Poll briefly for the miner screen session to appear after launch.
+   * screen -dmS registers the session before returning, but we retry a few
+   * times to avoid a false negative from a transient race.
+   */
+  private async waitForMinerSession(attempts = 3, delayMs = 400): Promise<number> {
+    for (let i = 0; i < attempts; i++) {
+      const count = await this.getMinerSessionCountAsync();
+      if (count > 0) {
+        return count;
+      }
+      if (i < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    return 0;
   }
 
   /**
@@ -1800,60 +1738,6 @@ export class MinerManagerService
       // No sessions found or other error - this is expected when no sessions exist
       this.loggingService.log(
         'No miner sessions found to clean up',
-        'DEBUG',
-        'miner-manager',
-      );
-    }
-  }
-
-  private async cleanupAllMinerSessionsAsync(): Promise<void> {
-    try {
-      const output = await this.execCommand(`screen -ls`, 5000);
-
-      if (output.trim()) {
-        const lines = output.split('\n');
-        const sessionIds: string[] = [];
-        const sessionPattern = new RegExp(`^\\s*(\\d+)\\.${this.minerScreen}`);
-
-        for (const line of lines) {
-          const match = line.match(sessionPattern);
-          if (match) {
-            sessionIds.push(match[1]);
-          }
-        }
-
-        if (sessionIds.length > 0) {
-          this.loggingService.log(
-            `🧹 Found ${sessionIds.length} miner sessions to clean up: ${sessionIds.join(', ')}`,
-            'INFO',
-            'miner-manager',
-          );
-
-          for (const sessionId of sessionIds) {
-            try {
-              await this.execCommand(
-                `screen -X -S ${sessionId}.${this.minerScreen} quit`,
-                5000,
-              );
-              this.loggingService.log(
-                `✅ Cleaned up session: ${sessionId}.${this.minerScreen}`,
-                'DEBUG',
-                'miner-manager',
-              );
-            } catch (error) {
-              this.loggingService.log(
-                `⚠️ Failed to clean up session ${sessionId}.${this.minerScreen}: ${error instanceof Error ? error.message : String(error)}`,
-                'WARN',
-                'miner-manager',
-              );
-              await this.cleanupOrphanedSessionFile(sessionId);
-            }
-          }
-        }
-      }
-    } catch {
-      this.loggingService.log(
-        'No miner sessions found to clean up (async)',
         'DEBUG',
         'miner-manager',
       );
@@ -2027,10 +1911,21 @@ export class MinerManagerService
         });
         this.minerProcess.unref();
       } else {
-        await this.execCommand(`chmod +x ${minerExecutable}`);
-        exec(
-          `screen -dmS ${this.minerScreen} ${minerExecutable} -c ${configPath}`,
+        await this.execCommand(`chmod +x "${minerExecutable}"`);
+        // Await the screen launch (previously fire-and-forget, so a failed
+        // spawn was silently treated as success) and verify the session was
+        // actually created before claiming the miner is running.
+        await this.execCommand(
+          `screen -dmS ${this.minerScreen} "${minerExecutable}" -c "${configPath}"`,
         );
+
+        const sessionCount = await this.waitForMinerSession();
+        if (sessionCount === 0) {
+          const error = `Miner session "${this.minerScreen}" was not created by screen`;
+          this.loggingService.log(`❌ ${error}`, 'ERROR', 'miner-manager');
+          void this.logMinerError(error);
+          return false;
+        }
       }
 
       this.loggingService.log(
@@ -2165,16 +2060,11 @@ export class MinerManagerService
   async fetchAndUpdateFlightsheet(): Promise<boolean> {
     try {
       // Add timeout protection for flightsheet update to prevent hanging
-      const updated = (await Promise.race([
+      const updated = (await withTimeout(
         this.flightsheetService.updateFlightsheet(),
-        new Promise((_, reject) =>
-          setTimeout(
-            () =>
-              reject(new Error('Flightsheet update timeout after 25 seconds')),
-            25000,
-          ),
-        ),
-      ])) as boolean;
+        25000,
+        'Flightsheet update timeout after 25 seconds',
+      )) as boolean;
 
       const miner = await this.getMinerFromFlightsheet();
 
@@ -2239,8 +2129,10 @@ export class MinerManagerService
           'WARN',
           'miner-manager',
         );
-        // Ensure miner is started after bootstrap, even if flightsheet did not change
-        if (!this.isMinerRunning()) {
+        // Ensure miner is started after bootstrap, even if flightsheet did not change.
+        // Refresh first: a cold cache would otherwise report "not running" and
+        // double-start a miner that is already up.
+        if (!(await this.refreshMinerRunning())) {
           this.loggingService.log(
             'No miner running after bootstrap, starting miner...',
             'INFO',
@@ -2436,7 +2328,16 @@ export class MinerManagerService
       // Check if restart applies to current day (if days are specified)
       const appliesToday = !restartDays || restartDays.includes(currentDay);
 
-      if (appliesToday && currentTime === restartTime) {
+      // Fire once per scheduled time per day, within a small window, so a
+      // missed 60s tick doesn't skip the restart. Exact HH:MM equality was
+      // easily missed (tick drift / startup timing).
+      const fireKey = `${now.toDateString()}|${restartTime}`;
+      if (
+        appliesToday &&
+        !this.firedScheduledRestarts.has(fireKey) &&
+        this.isWithinRestartWindow(now, restartTime)
+      ) {
+        this.firedScheduledRestarts.add(fireKey);
         this.loggingService.log(
           `⏰ Restarting miner for scheduled restart at ${restartTime} on ${currentDay}`,
           'INFO',
@@ -2446,6 +2347,30 @@ export class MinerManagerService
         void this.restartMiner();
       }
     }
+
+    // Drop fire-keys from previous days so the set can't grow unbounded.
+    const todayKey = now.toDateString();
+    for (const key of this.firedScheduledRestarts) {
+      if (!key.startsWith(todayKey)) {
+        this.firedScheduledRestarts.delete(key);
+      }
+    }
+  }
+
+  /**
+   * True if `now` is within RESTART_MATCH_WINDOW_MS after the given HH:MM
+   * time today. Handles the wrap-around case where the scheduled time is just
+   * after midnight relative to `now`.
+   */
+  private isWithinRestartWindow(now: Date, hhmm: string): boolean {
+    const [h, m] = hhmm.split(':').map((part) => parseInt(part, 10));
+    if (Number.isNaN(h) || Number.isNaN(m)) {
+      return false;
+    }
+    const scheduled = new Date(now);
+    scheduled.setHours(h, m, 0, 0);
+    const diff = now.getTime() - scheduled.getTime();
+    return diff >= 0 && diff <= this.RESTART_MATCH_WINDOW_MS;
   }
 
   private isTimeInRange(
@@ -2787,7 +2712,7 @@ export class MinerManagerService
         nextRestart,
         restartTimes: restarts,
         shouldMine: await this.shouldBeMining(),
-        isRunning: this.isMinerRunning(),
+        isRunning: await this.refreshMinerRunning(),
       };
     } catch (error) {
       return {
@@ -2825,18 +2750,11 @@ export class MinerManagerService
       );
 
       // Check system compatibility first with timeout protection
-      const compatibility = (await Promise.race([
+      const compatibility = (await withTimeout(
         this.minerSoftwareService.checkCPUCompatibility(),
-        new Promise((_, reject) =>
-          setTimeout(
-            () =>
-              reject(
-                new Error('CPU compatibility check timeout after 15 seconds'),
-              ),
-            15000,
-          ),
-        ),
-      ])) as any;
+        15000,
+        'CPU compatibility check timeout after 15 seconds',
+      )) as any;
 
       this.loggingService.log(
         `📋 System compatibility - OS: ${compatibility.os}, Arch: ${compatibility.architecture}, Termux: ${compatibility.isTermux}, AES: ${compatibility.hasAES}`,

@@ -4,6 +4,8 @@ import * as path from 'path';
 import * as dotenv from 'dotenv';
 import { ApiCommunicationService } from '../api-communication/api-communication.service';
 import { ConfigService } from '../config/config.service';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { errMessage } from '../../shared/utils/error-message.util';
 
 // Load environment variables
 dotenv.config();
@@ -59,6 +61,7 @@ export class LoggingService implements OnApplicationShutdown {
   private backendSendTimer?: NodeJS.Timeout;
   private readonly BACKEND_BATCH_SIZE = 5;
   private readonly BACKEND_BATCH_TIMEOUT = 30000; // 30 seconds
+  private readonly MAX_PENDING_LOGS = 500; // bound the retry queue
   private readonly IMMEDIATE_SEND_LEVELS: LogLevel[] = ['ERROR', 'WARN'];
 
   // API service for sending logs (will be injected)
@@ -360,6 +363,12 @@ export class LoggingService implements OnApplicationShutdown {
   private addToBackendQueue(logData: PendingLog): void {
     this.pendingLogs.push(logData);
 
+    // Bound the queue: if it grows past the cap (e.g. backend persistently
+    // unreachable), drop the oldest entries so memory can't grow without bound.
+    if (this.pendingLogs.length > this.MAX_PENDING_LOGS) {
+      this.pendingLogs = this.pendingLogs.slice(-this.MAX_PENDING_LOGS);
+    }
+
     // Send immediately for critical levels
     if (this.IMMEDIATE_SEND_LEVELS.includes(logData.level)) {
       this.flushBackendLogs();
@@ -396,26 +405,28 @@ export class LoggingService implements OnApplicationShutdown {
       if (!config?.minerId) return;
 
       // Send each log individually to match your backend's expected format
+      const failedLogs: PendingLog[] = [];
       for (const logData of logsToSend) {
         try {
-          await Promise.race([
+          await withTimeout(
             this.sendLogToBackend(config.minerId, logData),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Log send timeout after 10 seconds')),
-                10000,
-              ),
-            ),
-          ]);
+            10000,
+            'Log send timeout after 10 seconds',
+          );
         } catch (error) {
-          // Don't log to avoid infinite loops, just queue for retry
-          console.error(`Failed to send log to backend: ${error.message}`);
+          // Re-queue this log for the next flush instead of dropping it.
+          // (Don't log the failure here to avoid an infinite log-loop.)
+          failedLogs.push(logData);
         }
+      }
+      // Re-queue failures (oldest last) so they retry on the next flush.
+      if (failedLogs.length > 0) {
+        this.pendingLogs.unshift(...failedLogs);
       }
     } catch (error) {
       // Re-queue logs for retry on next flush
       this.pendingLogs.unshift(...logsToSend);
-      console.error(`Backend log flush failed: ${error.message}`);
+      console.error(`Backend log flush failed: ${errMessage(error)}`);
     }
   }
 
@@ -432,22 +443,18 @@ export class LoggingService implements OnApplicationShutdown {
       };
 
       // Use the existing logMinerError method with correct parameters
-      await Promise.race([
+      await withTimeout(
         this.apiService.logMinerError(
           minerId,
           logData.message,
           logData.stack || 'No stack trace',
           additionalInfo
         ),
-        new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error('Log API call timeout after 10 seconds')),
-            10000,
-          ),
-        ),
-      ]);
+        10000,
+        'Log API call timeout after 10 seconds',
+      );
     } catch (error) {
-      throw new Error(`API call failed: ${error.message}`);
+      throw new Error(`API call failed: ${errMessage(error)}`);
     }
   }
 }

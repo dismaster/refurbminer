@@ -140,13 +140,16 @@ async function bootstrap() {
       error.message.includes('EPIPE') ||
       error.message.includes('EBADF')
     );
-    
-    if (isIOError) {
+
+    // Only treat an I/O error as a benign shutdown artifact when we are
+    // actually shutting down. A runtime EPIPE/EIO (not shutting down) is a real
+    // fault and must surface as a failure, not exit(0).
+    if (isIOError && isShuttingDown) {
       // Suppress I/O errors during shutdown gracefully
       console.error('I/O error during shutdown (likely from update process), exiting gracefully');
       process.exit(0);
     }
-    
+
     void shutdown('uncaughtException', error, 1);
   });
 

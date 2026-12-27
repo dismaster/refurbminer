@@ -4,6 +4,8 @@ import { ConfigService } from '../config/config.service';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 
 const execAsync = promisify(exec);
 
@@ -15,15 +17,11 @@ export class MinerManagerController {
   ) {}
   @Post('start')
   async startMiner() {
-    const result = await Promise.race([
+    const result = await withTimeout(
       this.minerManagerService.startMiner(),
-      new Promise((_, reject) =>
-        setTimeout(
-          () => reject(new Error('Miner start timeout after 30 seconds')),
-          30000,
-        ),
-      ),
-    ]);
+      30000,
+      'Miner start timeout after 30 seconds',
+    );
     return {
       message: result
         ? 'Miner started successfully.'
@@ -39,15 +37,11 @@ export class MinerManagerController {
   }
   @Post('restart')
   async restartMiner() {
-    await Promise.race([
+    await withTimeout(
       this.minerManagerService.restartMiner(),
-      new Promise((_, reject) =>
-        setTimeout(
-          () => reject(new Error('Miner restart timeout after 30 seconds')),
-          30000,
-        ),
-      ),
-    ]);
+      30000,
+      'Miner restart timeout after 30 seconds',
+    );
     return { message: 'Miner restart command sent.' };
   }
 
@@ -179,12 +173,7 @@ export class MinerManagerController {
   }
 
   private async fileExists(filePath: string): Promise<boolean> {
-    try {
-      await fs.promises.access(filePath);
-      return true;
-    } catch {
-      return false;
-    }
+    return fileExistsUtil(filePath);
   }
 
   private async safeUnlink(filePath: string): Promise<void> {
@@ -204,7 +193,7 @@ export class MinerManagerController {
     const lines = output.split('\n');
     
     // Detect miner software from output
-    const minerSoftware = this.detectMinerFromOutput(output);
+    const minerSoftware = this.detectMinerFromOutput(output) ?? undefined;
     
     // Get miner-specific error patterns
     const errorPatterns = this.getErrorPatterns(minerSoftware);

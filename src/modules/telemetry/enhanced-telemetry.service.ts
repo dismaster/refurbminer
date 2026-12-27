@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
 
 import { LoggingService } from '../logging/logging.service';
 import { MinerManagerService } from '../miner-manager/miner-manager.service';
@@ -168,16 +169,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
     this.telemetryUpdateInFlight = true;
     try {
       // Add 30-second timeout to prevent hanging telemetry collection
-      const timeoutPromise = new Promise<void>((_, reject) => {
-        setTimeout(() => {
-          reject(new Error('Telemetry update timeout after 30 seconds'));
-        }, 30000);
-      });
-
-      await Promise.race([
+      await withTimeout(
         this.getTelemetryData(),
-        timeoutPromise,
-      ]);
+        30000,
+        'Telemetry update timeout after 30 seconds',
+      );
       this.lastTelemetryGeneratedAt = new Date().toISOString();
     } catch (error) {
       this.loggingService.log(
@@ -243,16 +239,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         // Add timeout protection to prevent hanging
-        const timeoutPromise = new Promise<null>((_, reject) => {
-          setTimeout(() => {
-            reject(new Error('Telemetry collection timeout after 30 seconds'));
-          }, 30000); // 30 second timeout per attempt
-        });
-
-        const telemetryPromise = this.getTelemetryData();
-
-        // Race between telemetry collection and timeout
-        const data = await Promise.race([telemetryPromise, timeoutPromise]);
+        const data = await withTimeout(
+          this.getTelemetryData(),
+          30000,
+          'Telemetry collection timeout after 30 seconds',
+        );
 
         if (data) {
           this.loggingService.log(
@@ -434,7 +425,7 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       // Update the CPU model info with hashrates from threads with error handling
       if (deviceInfo.cpuModel && deviceInfo.cpuModel.length > 0) {
         try {
-          deviceInfo.cpuModel = deviceInfo.cpuModel.map((cpu, index) => {
+          deviceInfo.cpuModel = deviceInfo.cpuModel.map((cpu: any, index: number) => {
             // Find matching thread data by coreId
             const threadData = threadPerformance.find(
               (t) => t.coreId === cpu.coreId,
@@ -733,40 +724,28 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
 
   private async saveTelemetry(data: any) {
     try {
-      await Promise.race([
+      await withTimeout(
         this.writeJsonAtomic(this.telemetryFilePath, data),
-        new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error('File write timeout after 10 seconds')),
-            10000,
-          ),
-        ),
-      ]);
+        10000,
+        'File write timeout after 10 seconds',
+      );
 
       // Only create backup if file was successfully written and not too recent
-      const shouldCreateBackup = await Promise.race([
+      const shouldCreateBackup = await withTimeout(
         this.shouldCreateBackup(),
-        new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error('Backup check timeout after 5 seconds')),
-            5000,
-          ),
-        ),
-      ]);
+        5000,
+        'Backup check timeout after 5 seconds',
+      );
       if (shouldCreateBackup) {
         const timestamp = Date.now();
         const backupPath = `${this.telemetryFilePath}.${timestamp}.bak`;
 
         try {
-          await Promise.race([
+          await withTimeout(
             fs.promises.copyFile(this.telemetryFilePath, backupPath),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('File copy timeout after 15 seconds')),
-                15000,
-              ),
-            ),
-          ]);
+            15000,
+            'File copy timeout after 15 seconds',
+          );
 
           // Clean up old backups asynchronously to prevent blocking
           setImmediate(() => {
@@ -815,29 +794,20 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       }
 
       // Ensure the storage directory exists with timeout protection
-      await Promise.race([
+      await withTimeout(
         fs.promises.mkdir(path.dirname(this.historyFilePath), {
           recursive: true,
         }),
-        new Promise((_, reject) =>
-          setTimeout(
-            () =>
-              reject(new Error('Directory creation timeout after 10 seconds')),
-            10000,
-          ),
-        ),
-      ]);
+        10000,
+        'Directory creation timeout after 10 seconds',
+      );
 
       // Write to file with timeout protection
-      await Promise.race([
+      await withTimeout(
         this.writeJsonAtomic(this.historyFilePath, data),
-        new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error('File write timeout after 10 seconds')),
-            10000,
-          ),
-        ),
-      ]);
+        10000,
+        'File write timeout after 10 seconds',
+      );
       this.loggingService.log(
         '📊 Historical data updated',
         'DEBUG',
@@ -862,15 +832,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
           .then(() => true)
           .catch(() => false)
       ) {
-        const data = (await Promise.race([
+        const data = (await withTimeout(
           fs.promises.readFile(this.historyFilePath, 'utf8'),
-          new Promise((_, reject) =>
-            setTimeout(
-              () => reject(new Error('File read timeout after 10 seconds')),
-              10000,
-            ),
-          ),
-        ])) as string;
+          10000,
+          'File read timeout after 10 seconds',
+        )) as string;
 
         try {
           // Try to parse the data
@@ -928,12 +894,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       }
 
       // Get all files in the directory with timeout protection
-      const files = await Promise.race([
+      const files = await withTimeout(
         fs.promises.readdir(dirPath),
-        new Promise<string[]>((_, reject) =>
-          setTimeout(() => reject(new Error('Directory read timeout')), 5000),
-        ),
-      ]);
+        5000,
+        'Directory read timeout',
+      );
 
       // Filter for backup files matching our pattern with better validation
       const backupFiles = files
@@ -985,18 +950,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
                 .then(() => true)
                 .catch(() => false)
             ) {
-              await Promise.race([
+              await withTimeout(
                 fs.promises.unlink(file.path),
-                new Promise((_, reject) =>
-                  setTimeout(
-                    () =>
-                      reject(
-                        new Error('File deletion timeout after 5 seconds'),
-                      ),
-                    5000,
-                  ),
-                ),
-              ]);
+                5000,
+                'File deletion timeout after 5 seconds',
+              );
               this.loggingService.log(
                 `🗑️ Removed old telemetry backup: ${file.name}`,
                 'DEBUG',
@@ -1023,14 +981,7 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
 
         // Wait for all deletions with timeout protection
         const results = await Promise.allSettled(
-          deletePromises.map((p) =>
-            Promise.race([
-              p,
-              new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Delete timeout')), 10000),
-              ),
-            ]),
-          ),
+          deletePromises.map((p) => withTimeout(p, 10000, 'Delete timeout')),
         );
 
         // Log summary of cleanup results
@@ -1066,15 +1017,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       // Check if we created a backup in the last 5 minutes
       const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
 
-      const files = (await Promise.race([
+      const files = (await withTimeout(
         fs.promises.readdir(dirPath),
-        new Promise((_, reject) =>
-          setTimeout(
-            () => reject(new Error('Directory read timeout after 10 seconds')),
-            10000,
-          ),
-        ),
-      ])) as string[];
+        10000,
+        'Directory read timeout after 10 seconds',
+      )) as string[];
       const recentBackups = files.filter((file) => {
         if (!file.startsWith(`${fileName}.`) || !file.endsWith('.bak'))
           return false;

@@ -7,6 +7,7 @@ import { EnhancedTelemetryService } from '../telemetry/enhanced-telemetry.servic
 import { ApiCommunicationService } from '../api-communication/api-communication.service';
 import { LoggingService } from '../logging/logging.service';
 import { ConfigService } from '../config/config.service';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
 
 @Injectable()
 export class MinerDataService implements OnModuleInit, OnApplicationShutdown {
@@ -104,16 +105,11 @@ export class MinerDataService implements OnModuleInit, OnApplicationShutdown {
 
     try {
       // Add 40-second timeout to prevent telemetry collection from hanging
-      const timeoutPromise = new Promise<null>((_, reject) => {
-        setTimeout(() => {
-          reject(new Error('Telemetry send timeout after 40 seconds'));
-        }, 40000);
-      });
-
-      const telemetryData = await Promise.race([
+      const telemetryData = await withTimeout(
         this.telemetryService.getTelemetryData(),
-        timeoutPromise,
-      ]);
+        40000,
+        'Telemetry send timeout after 40 seconds',
+      );
       // Debug telemetry logging disabled to reduce noise
       // this.loggingService.log(
       //  `📡 Sending telemetry:\nminerId: ${this.minerId}\nData: ${JSON.stringify(telemetryData, null, 2)}`,
@@ -139,18 +135,11 @@ export class MinerDataService implements OnModuleInit, OnApplicationShutdown {
 
       // Check connection with timeout protection
       try {
-        const response = (await Promise.race([
+        const response = (await withTimeout(
           fetch(this.apiService.getApiUrl()),
-          new Promise((_, reject) =>
-            setTimeout(
-              () =>
-                reject(
-                  new Error('API connection check timeout after 5 seconds'),
-                ),
-              5000,
-            ),
-          ),
-        ])) as Response;
+          5000,
+          'API connection check timeout after 5 seconds',
+        )) as Response;
 
         if (!response.ok) {
           this.loggingService.log(

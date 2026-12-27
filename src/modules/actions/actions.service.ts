@@ -6,6 +6,8 @@ import { MinerManagerService } from '../miner-manager/miner-manager.service';
 import { OsDetectionService } from '../device-monitoring/os-detection/os-detection.service';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { errMessage } from '../../shared/utils/error-message.util';
 import * as fs from 'fs';
 import {
   MinerAction,
@@ -137,15 +139,11 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
 
       try {
         // Fetch pending actions from API - this will use the miners-actions/miner/:minerId/pending endpoint
-        const response = await Promise.race([
+        const response = await withTimeout(
           this.apiService.getPendingMinerActions(config.minerId),
-          new Promise((_, reject) =>
-            setTimeout(
-              () => reject(new Error('Pending actions fetch timeout after 15 seconds')),
-              15000,
-            ),
-          ),
-        ]);
+          15000,
+          'Pending actions fetch timeout after 15 seconds',
+        );
         const actions = response as unknown as MinerAction[];
 
         clearTimeout(actionCheckTimeout); // Clear timeout if successful
@@ -267,7 +265,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
       );
     } catch (error) {
       this.loggingService.log(
-        `❌ Action failed: ${action._id} - ${error.message}`,
+        `❌ Action failed: ${action._id} - ${errMessage(error)}`,
         'ERROR',
         'actions',
       );
@@ -366,15 +364,11 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
                 'DEBUG',
                 'actions',
               );
-              await Promise.race([
+              await withTimeout(
                 execAsync('su -c reboot'),
-                new Promise((_, reject) =>
-                  setTimeout(
-                    () => reject(new Error('Su reboot timeout after 15 seconds')),
-                    15000,
-                  ),
-                ),
-              ]);
+                15000,
+                'Su reboot timeout after 15 seconds',
+              );
               return; // If successful, exit early
             } catch (suError) {
               this.loggingService.log(
@@ -394,32 +388,22 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
               );
 
               // Check if adb command exists with timeout protection
-              await Promise.race([
+              await withTimeout(
                 execAsync('command -v adb'),
-                new Promise((_, reject) =>
-                  setTimeout(
-                    () =>
-                      reject(new Error('ADB check timeout after 5 seconds')),
-                    5000,
-                  ),
-                ),
-              ]);
+                5000,
+                'ADB check timeout after 5 seconds',
+              );
 
               // Check if device is connected to ADB with timeout protection
-              const adbDevices = (await Promise.race([
+              const adbDevices = (await withTimeout(
                 execAsync('adb devices'),
-                new Promise((_, reject) =>
-                  setTimeout(
-                    () =>
-                      reject(new Error('ADB devices timeout after 10 seconds')),
-                    10000,
-                  ),
-                ),
-              ])) as any;
+                10000,
+                'ADB devices timeout after 10 seconds',
+              )) as any;
               const deviceLines = adbDevices.stdout
                 .split('\n')
                 .filter(
-                  (line) =>
+                  (line: string) =>
                     line.trim() &&
                     !line.includes('List of devices') &&
                     line.includes('device'),
@@ -511,12 +495,62 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
       );
     } catch (error) {
       this.loggingService.log(
-        `❌ Reboot failed: ${error.message}`,
+        `❌ Reboot failed: ${errMessage(error)}`,
         'ERROR',
         'actions',
       );
       throw error; // Re-throw the error to mark the action as failed
     }
+  }
+
+  /**
+   * Verify the downloaded update script against a pinned SHA-256 hash.
+   *
+   * The previous "integrity check" compared the local file against a fresh
+   * download from the same URL, which only detects local tampering — a
+   * malicious/changed remote script would simply match and get installed.
+   * This checks the file against a pinned hash instead.
+   *
+   * The pinned hash is optional (env UPDATE_SCRIPT_SHA256). When unset, this
+   * is a no-op (legacy behavior). When set, a mismatch means the script is
+   * NOT trusted and must not be executed.
+   */
+  private async verifyScriptAgainstPinnedHash(
+    scriptPath: string,
+  ): Promise<boolean> {
+    const pinnedHash = (process.env.UPDATE_SCRIPT_SHA256 || '').trim().toLowerCase();
+    if (!pinnedHash) {
+      return true; // No pin configured — nothing to verify against.
+    }
+
+    let actualHash = '';
+    try {
+      const { stdout } = await execAsync(`sha256sum "${scriptPath}"`);
+      actualHash = stdout.split(' ')[0].trim().toLowerCase();
+    } catch {
+      this.loggingService.log(
+        '⚠️ Could not compute update script hash; cannot verify against pinned hash',
+        'WARN',
+        'actions',
+      );
+      return false; // Can't verify → don't run.
+    }
+
+    if (actualHash !== pinnedHash) {
+      this.loggingService.log(
+        `❌ Update script hash mismatch! Expected ${pinnedHash}, got ${actualHash}. Refusing to run the update script.`,
+        'ERROR',
+        'actions',
+      );
+      return false;
+    }
+
+    this.loggingService.log(
+      '✅ Update script hash matches pinned value',
+      'INFO',
+      'actions',
+    );
+    return true;
   }
 
   /**
@@ -560,15 +594,11 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
 
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          await Promise.race([
+          await withTimeout(
             execAsync(`wget -q -O ${tempScriptPath} "${scriptUrl}"`),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Verification download timeout after 30 seconds')),
-                30000,
-              ),
-            ),
-          ]);
+            30000,
+            'Verification download timeout after 30 seconds',
+          );
           downloadSuccess = true;
           break;
         } catch {
@@ -826,15 +856,11 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
 
         try {
           // Check for apt (Debian/Ubuntu) with timeout protection
-          await Promise.race([
+          await withTimeout(
             execAsync('which apt-get'),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Package manager check timeout after 5 seconds')),
-                5000,
-              ),
-            ),
-          ]);
+            5000,
+            'Package manager check timeout after 5 seconds',
+          );
           updateCommand = 'sudo apt-get update -y';
           upgradeCommand = 'sudo apt-get upgrade -y';
           this.loggingService.log(
@@ -1028,15 +1054,11 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
 
       // Download the latest script from the repository
       try {
-        await Promise.race([
+        await withTimeout(
           execAsync(`wget -q -O ${updateScriptPath} "${scriptUrl}"`),
-          new Promise((_, reject) =>
-            setTimeout(
-              () => reject(new Error('Script download timeout after 30 seconds')),
-              30000,
-            ),
-          ),
-        ]);
+          30000,
+          'Script download timeout after 30 seconds',
+        );
         this.loggingService.log(
           '✅ Downloaded latest update script successfully',
           'INFO',
@@ -1044,7 +1066,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
         );
       } catch (downloadError) {
         this.loggingService.log(
-          `❌ Failed to download update script: ${downloadError.message}`,
+          `❌ Failed to download update script: ${errMessage(downloadError)}`,
           'ERROR',
           'actions',
         );
@@ -1056,15 +1078,11 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
             'DEBUG',
             'actions',
           );
-          await Promise.race([
+          await withTimeout(
             execAsync(`curl -s -o ${updateScriptPath} "${scriptUrl}"`),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Curl download timeout after 30 seconds')),
-                30000,
-              ),
-            ),
-          ]);
+            30000,
+            'Curl download timeout after 30 seconds',
+          );
           this.loggingService.log(
             '✅ Downloaded update script using curl',
             'INFO',
@@ -1099,6 +1117,18 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
         'actions',
       );
       await this.verifyUpdateScriptIntegrity(updateScriptPath, scriptUrl);
+
+      // Pinned-hash gate: if UPDATE_SCRIPT_SHA256 is set and the script doesn't
+      // match, refuse to run it (fail-safe). No-op when the pin is unset.
+      const scriptTrusted = await this.verifyScriptAgainstPinnedHash(updateScriptPath);
+      if (!scriptTrusted) {
+        this.loggingService.log(
+          '🛑 Update aborted: update script failed integrity verification',
+          'ERROR',
+          'actions',
+        );
+        return;
+      }
 
       // Execute the update script - use bash explicitly to ensure proper execution
       this.loggingService.log(
@@ -1461,7 +1491,7 @@ exit $UPDATE_EXIT_CODE`;
       );
     } catch (error) {
       this.loggingService.log(
-        `❌ Software update failed: ${error.message}`,
+        `❌ Software update failed: ${errMessage(error)}`,
         'ERROR',
         'actions',
       );
@@ -1510,30 +1540,20 @@ exit $UPDATE_EXIT_CODE`;
       'actions',
     );
 
-    // Pass true to indicate this is a manual stop by user
-    const result = this.minerManagerService.stopMiner(true);
-
-    // Update telemetry to indicate mining was manually stopped
-    try {
-      const config = await this.configService.getConfig();
-      if (!config?.minerId) {
-        throw new Error('No minerId found in config');
-      }
-
-      this.loggingService.log(
-        '✋ Mining manually stopped by user action',
-        'INFO',
-        'actions',
-      );
-    } catch (error) {
-      this.loggingService.log(
-        `Failed to update miner status: ${error.message}`,
-        'WARN',
-        'actions',
-      );
+    // Pass true to indicate this is a manual stop by user.
+    // Await the result so the action is only marked COMPLETED after the miner
+    // actually stopped; a failure must surface as FAILED (via the caller's
+    // catch) instead of being swallowed as an unhandled rejection.
+    const stopped = await this.minerManagerService.stopMiner(true);
+    if (!stopped) {
+      throw new Error('Failed to stop miner');
     }
 
-    return Promise.resolve(); // Return resolved promise to satisfy async
+    this.loggingService.log(
+      '✋ Mining manually stopped by user action',
+      'INFO',
+      'actions',
+    );
   }
 
   async startMining(): Promise<void> {

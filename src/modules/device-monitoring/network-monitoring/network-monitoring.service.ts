@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { exec } from 'child_process';
+import { withTimeout } from '../../../shared/utils/async-timeout.util';
 import { OsDetectionService } from '../os-detection/os-detection.service';
 import { ApiCommunicationService } from '../../api-communication/api-communication.service';
 import { LoggingService } from '../../logging/logging.service';
@@ -267,15 +268,11 @@ export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
         // Reset retry counter to avoid continuous recovery attempts
         this.retryCount = Math.floor(this.MAX_RETRIES / 2);
         try {
-          await Promise.race([
+          await withTimeout(
             this.performRecoveryActions(osType),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error('Network recovery actions timeout after 60 seconds')),
-                60000,
-              ),
-            ),
-          ]);
+            60000,
+            'Network recovery actions timeout after 60 seconds',
+          );
         } catch (error) {
           this.loggingService.log(
             `⚠️ Network recovery timeout or failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -325,15 +322,11 @@ export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
       this.wasDisconnected = false;
       this.retryCount = 0;
       try {
-        await Promise.race([
+        await withTimeout(
           this.logNetworkRestored(),
-          new Promise((_, reject) =>
-            setTimeout(
-              () => reject(new Error('Network restoration logging timeout after 10 seconds')),
-              10000,
-            ),
-          ),
-        ]);
+          10000,
+          'Network restoration logging timeout after 10 seconds',
+        );
       } catch (error) {
         this.loggingService.log(
           `⚠️ Failed to log network restoration: ${error instanceof Error ? error.message : String(error)}`,
