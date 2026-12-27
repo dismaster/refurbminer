@@ -1014,6 +1014,26 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
         'actions',
       );
 
+      const osType = await this.detectOSType();
+
+      // Preflight check: the update script deletes node_modules before it
+      // downloads anything, and its download uses git over HTTPS (which
+      // links libcurl). If libcurl is broken (e.g. by a partial pkg
+      // upgrade, issue #1), abort before touching the installation.
+      if (osType === 'termux' || osType === 'linux') {
+        try {
+          await execAsync('curl --version', { timeout: 10000 });
+          await execAsync('git --version', { timeout: 10000 });
+        } catch (preflightError) {
+          this.loggingService.log(
+            `❌ Update aborted: curl/git cannot run (${errMessage(preflightError)}). This usually means a partial package upgrade broke libcurl. Repair it first with 'pkg upgrade -y' (Termux).`,
+            'ERROR',
+            'actions',
+          );
+          return;
+        }
+      }
+
       // Get the home directory properly
       const homeDir =
         process.env.HOME ||
@@ -1137,7 +1157,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
         'actions',
       );
       // Detect OS environment and use appropriate execution method
-      const osType = await this.detectOSType();
+      // (osType already detected above for the preflight check)
 
       if (osType === 'termux') {
         // On Termux, use a different approach that's more reliable

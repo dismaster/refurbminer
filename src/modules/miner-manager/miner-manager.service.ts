@@ -1926,6 +1926,35 @@ export class MinerManagerService
           void this.logMinerError(error);
           return false;
         }
+
+        // If the miner dies right after launch (e.g. a broken libcurl on
+        // Termux, issue #1), the restart loop would hide the real cause.
+        // Give it a moment; if the session is already gone, capture the
+        // miner's error output so it gets logged.
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if ((await this.getMinerSessionCountAsync()) === 0) {
+          let minerOutput = '';
+          try {
+            // Run briefly in the foreground to capture the startup error.
+            // `| head` keeps the exit code at 0 so the captured output
+            // resolves instead of throwing. If the miner stays alive here
+            // (direct run succeeds but the screen session died), the
+            // timeout fires and its message is logged instead.
+            minerOutput = await this.execCommand(
+              `"${minerExecutable}" -c "${configPath}" 2>&1 | head -c 2000`,
+              10000,
+            );
+          } catch (probeError) {
+            minerOutput =
+              probeError instanceof Error
+                ? probeError.message
+                : String(probeError);
+          }
+          const error = `Miner "${miner}" exited immediately after start. Output: ${minerOutput.trim() || '(no output captured)'}`;
+          this.loggingService.log(`❌ ${error}`, 'ERROR', 'miner-manager');
+          void this.logMinerError(error);
+          return false;
+        }
       }
 
       this.loggingService.log(

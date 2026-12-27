@@ -271,10 +271,39 @@ export class SystemPreparationService {
       case 'pacman':
         installCommand = `${sudoPrefix}pacman -S --noconfirm --quiet ${packageList}`;
         break;
-      case 'pkg':
-        // Suppress APT warnings and use quiet mode
-        installCommand = `pkg install -y ${packageList} 2>/dev/null`;
+      case 'pkg': {
+        // Only install packages that are actually missing. Installing
+        // already-present packages can partially upgrade shared libraries
+        // (e.g. libcurl gets upgraded while libngtcp2 stays at its old
+        // version), which then breaks every binary linking libcurl
+        // (curl, git, ccminer). See issue #1.
+        const missingPackages: string[] = [];
+        for (const pkg of packages) {
+          if (await this.isTermuxPackageInstalled(pkg)) {
+            this.loggingService.log(
+              `Package already installed, skipping: ${pkg}`,
+              'DEBUG',
+              'bootstrap',
+            );
+          } else {
+            missingPackages.push(pkg);
+          }
+        }
+
+        if (missingPackages.length === 0) {
+          this.loggingService.log(
+            'All required Termux packages already installed - nothing to do',
+            'INFO',
+            'bootstrap',
+          );
+          return true;
+        }
+
+        // stderr intentionally not suppressed: repository/library errors
+        // should be visible in the logs instead of hidden.
+        installCommand = `pkg install -y ${missingPackages.join(' ')}`;
         break;
+      }
       default:
         return false;
     }
@@ -317,6 +346,19 @@ export class SystemPreparationService {
         'WARN',
         'bootstrap',
       );
+      return false;
+    }
+  }
+
+  /** Check whether a package is already installed on Termux (dpkg-based) */
+  private async isTermuxPackageInstalled(pkg: string): Promise<boolean> {
+    try {
+      const output = await execCommand(`dpkg -s ${pkg} 2>/dev/null`, {
+        stdio: 'ignore',
+        timeout: 10000,
+      });
+      return output.includes('Status: install ok installed');
+    } catch {
       return false;
     }
   }
@@ -893,11 +935,22 @@ export class SystemPreparationService {
       }
 
       // Test critical commands that depend on system libraries
-      const criticalCommands = [
+      const criticalCommands: { cmd: string; name: string; dependsOn: string }[] = [
         { cmd: 'screen -ls', name: 'screen', dependsOn: 'libtermux-auth.so' },
         { cmd: 'chmod --version', name: 'chmod', dependsOn: 'libc.so' },
         { cmd: 'ls -la /tmp', name: 'ls', dependsOn: 'libc.so' },
+        { cmd: 'curl --version', name: 'curl', dependsOn: 'libcurl.so / libngtcp2.so' },
       ];
+
+      // ccminer links against libcurl as well, so a libcurl mismatch takes
+      // it down too. Check it explicitly when the executable is present.
+      if (await fileExists('apps/ccminer/ccminer')) {
+        criticalCommands.push({
+          cmd: 'apps/ccminer/ccminer --version',
+          name: 'ccminer',
+          dependsOn: 'libcurl.so (linked)',
+        });
+      }
 
       let foundIssues = false;
 
@@ -926,6 +979,13 @@ export class SystemPreparationService {
               errorMsg.includes('libtermux-auth')
             ) {
               await this.fixOpenSSLIssue();
+            }
+
+            // A partial pkg upgrade can leave libcurl and libngtcp2 out of
+            // sync ("cannot locate symbol ngtcp2_crypto_..."), breaking
+            // everything that links libcurl. See issue #1.
+            if (errorMsg.includes('ngtcp2') || errorMsg.includes('libcurl')) {
+              await this.fixCurlLibraryMismatch();
             }
           }
         }
@@ -986,6 +1046,47 @@ export class SystemPreparationService {
     } catch (fixError) {
       this.loggingService.log(
         `⚠️ Failed to fix OpenSSL issue: ${fixError instanceof Error ? fixError.message : String(fixError)}`,
+        'WARN',
+        'bootstrap',
+      );
+      // Don't fail, continue with bootstrap
+    }
+  }
+
+  /**
+   * Fix a libcurl/libngtcp2 mismatch caused by a partial Termux package
+   * upgrade. A plain `pkg install` would be a no-op for the already-installed
+   * package, so the reliable repair is a full `pkg upgrade` that brings all
+   * libraries back to consistent versions.
+   */
+  private async fixCurlLibraryMismatch(): Promise<void> {
+    try {
+      this.loggingService.log(
+        '🔧 Attempting to fix libcurl/libngtcp2 mismatch (full pkg upgrade)...',
+        'INFO',
+        'bootstrap',
+      );
+
+      await execCommand('pkg upgrade -y', { timeout: 600000 }); // 10 minutes
+
+      // Verify the fix
+      try {
+        await execCommand('curl --version', { stdio: 'ignore', timeout: 5000 });
+        this.loggingService.log(
+          '✅ libcurl library mismatch fixed and verified',
+          'INFO',
+          'bootstrap',
+        );
+      } catch {
+        this.loggingService.log(
+          '⚠️ curl still not working after pkg upgrade, may need manual intervention',
+          'WARN',
+          'bootstrap',
+        );
+      }
+    } catch (fixError) {
+      this.loggingService.log(
+        `⚠️ Failed to fix libcurl library issue: ${fixError instanceof Error ? fixError.message : String(fixError)}`,
         'WARN',
         'bootstrap',
       );
