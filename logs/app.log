@@ -512,3 +512,234 @@ konnte nicht gefunden werden.
 2026-12-27T11:46:15.383Z [INFO] [bootstrap] 🎉 Optimized bootstrap process completed successfully!
 2026-12-27T11:46:15.384Z [INFO] [actions] ✅ Actions monitoring initialized
 2026-12-27T11:46:15.385Z [INFO] [miner-data] 🚀 MinerDataService started. Sending telemetry every 60s.
+2026-12-27T12:29:28.187Z [INFO] [api] ✅ API Communication Service initialized with URL: https://api.refurbminer.de
+2026-12-27T12:29:28.198Z [INFO] [app] 🧾 Startup baseline: node=v22.18.0, platform=win32, arch=x64, os=10.0.26300
+2026-12-27T12:29:28.219Z [INFO] [config] ConfigService: Valid minerId found, but skipping initial sync to prevent race conditions. Sync will be triggered after bootstrap.
+2026-12-27T12:29:28.220Z [INFO] [network-monitoring] 🌐 Initializing network monitoring service...
+2026-12-27T12:29:28.371Z [INFO] [network-monitoring] 📡 Initial network status: Disconnected
+2026-12-27T12:29:28.372Z [INFO] [network-monitoring] ✅ Network monitoring started successfully
+2026-12-27T12:29:28.372Z [INFO] [miner-manager] 🚀 MinerManager initializing...
+2026-12-27T12:29:28.372Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T12:29:28.375Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T12:29:28.377Z [INFO] [miner-manager] 🔧 Monitoring configured: Unified monitoring every 1 minute, health check every 30 seconds, cleanup every hour
+2026-12-27T12:29:28.378Z [INFO] [miner-manager] 📊 SCHEDULE STATUS - Day: sunday, Time: 13:29, Enabled: false, Periods: 0, Restarts: 0
+2026-12-27T12:29:28.378Z [INFO] [miner-manager] ℹ️ Schedule disabled, ensuring miner is running
+2026-12-27T12:29:28.379Z [INFO] [bootstrap] Initializing Bootstrap Service...
+2026-12-27T12:29:28.390Z [INFO] [bootstrap] Installing dependencies before registration...
+2026-12-27T12:29:28.401Z [ERROR] [miner-software] Error checking CPU compatibility: Command failed: lscpu 2>/dev/null || cat /proc/cpuinfo
+Das System kann den angegebenen Pfad nicht finden.
+Der Befehl "cat" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:29:28.403Z [INFO] [miner-manager] 📋 System compatibility - OS: unknown, Arch: x64, Termux: false, AES: false
+2026-12-27T12:29:28.403Z [ERROR] [miner-manager] ❌ Windows 32-bit is not supported by ccminer/XMRig. Please use 64-bit Windows.
+2026-12-27T12:29:28.405Z [ERROR] [miner-manager] ❌ Cannot start miner: Failed to install ccminer
+2026-12-27T12:29:28.405Z [ERROR] [miner-manager] ❌ Failed to start miner when scheduling is disabled
+2026-12-27T12:29:28.440Z [WARN] [bootstrap] No supported package manager found for OS: unknown
+2026-12-27T12:29:28.459Z [ERROR] [bootstrap] Failed to set executable permissions for ccminer: Command failed: chmod +x apps/ccminer/ccminer
+Der Befehl "chmod" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:29:28.460Z [WARN] [bootstrap] Warning: xmrig not found. Skipping permission fix.
+2026-12-27T12:29:28.475Z [ERROR] [bootstrap] Failed to set executable permissions for vcgencmd: Command failed: chmod +x apps/vcgencmd/vcgencmd
+Der Befehl "chmod" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:29:28.476Z [INFO] [bootstrap] Found existing miner ID: 67f38cb8e353aa486bc33a20. Skipping registration.
+2026-12-27T12:29:28.476Z [INFO] [bootstrap] Registration complete. Triggering optimized startup sequence...
+2026-12-27T12:29:28.476Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T12:29:28.476Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T12:29:28.476Z [INFO] [bootstrap] ✅ Config sync triggered successfully after registration
+2026-12-27T12:29:28.476Z [INFO] [bootstrap] Triggering initial flightsheet fetch after successful registration...
+2026-12-27T12:29:28.476Z [INFO] [miner-manager] 📡 Triggering initial flightsheet fetch after registration...
+2026-12-27T12:29:28.477Z [INFO] [flightsheet] 📡 Fetching flightsheet from API...
+2026-12-27T12:29:28.572Z [INFO] [miner-manager] ✅ Miner error logged to API
+2026-12-27T12:29:28.630Z [WARN] [api] ⚠️ Flightsheet fetch failed (attempt 1/3). Retrying in 1000ms...
+2026-12-27T12:29:30.331Z [WARN] [api] ⚠️ Flightsheet fetch failed (attempt 2/3). Retrying in 1000ms...
+2026-12-27T12:29:31.424Z [WARN] [api] 🚫 Circuit opened for Flightsheet fetch after 3 failures (cooldown 30000ms)
+2026-12-27T12:29:31.424Z [ERROR] [api] ❌ Failed to fetch flightsheet: Request failed with status code 400
+2026-12-27T12:29:31.425Z [ERROR] [flightsheet] ❌ Failed to update flightsheet: Failed to fetch flightsheet
+2026-12-27T12:29:31.425Z [WARN] [miner-manager] ⚠️ Flightsheet fetch did not result in updates
+2026-12-27T12:29:31.425Z [INFO] [miner-manager] No miner running after bootstrap, starting miner...
+2026-12-27T12:29:31.433Z [WARN] [miner-manager] ⚠️ Miner ccminer not found. Attempting automatic installation...
+2026-12-27T12:29:31.433Z [INFO] [miner-manager]   Initial check - Config: apps/ccminer/config.json exists: true
+2026-12-27T12:29:31.434Z [INFO] [miner-manager]   Initial check - Executable: apps/ccminer/ccminer.exe exists: false
+2026-12-27T12:29:31.434Z [INFO] [miner-manager] 🔧 Starting automatic installation for ccminer...
+2026-12-27T12:29:31.441Z [WARN] [hardware] lshw not available or failed, using basic detection: Command failed: command -v lshw > /dev/null 2>&1
+Das System kann den angegebenen Pfad nicht finden.
+
+2026-12-27T12:29:31.450Z [ERROR] [miner-software] Error checking CPU compatibility: Command failed: lscpu 2>/dev/null || cat /proc/cpuinfo
+Das System kann den angegebenen Pfad nicht finden.
+Der Befehl "cat" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:29:31.450Z [INFO] [miner-manager] 📋 System compatibility - OS: unknown, Arch: x64, Termux: false, AES: false
+2026-12-27T12:29:31.451Z [ERROR] [miner-manager] ❌ Windows 32-bit is not supported by ccminer/XMRig. Please use 64-bit Windows.
+2026-12-27T12:29:31.451Z [ERROR] [miner-manager] ❌ Cannot start miner: Failed to install ccminer
+2026-12-27T12:29:32.125Z [INFO] [miner-manager] ✅ Miner error logged to API
+2026-12-27T12:47:38.706Z [INFO] [api] ✅ API Communication Service initialized with URL: https://api.refurbminer.de
+2026-12-27T12:47:38.722Z [INFO] [app] 🧾 Startup baseline: node=v22.18.0, platform=win32, arch=x64, os=10.0.26300
+2026-12-27T12:47:38.759Z [INFO] [config] ConfigService: Valid minerId found, but skipping initial sync to prevent race conditions. Sync will be triggered after bootstrap.
+2026-12-27T12:47:38.760Z [INFO] [network-monitoring] 🌐 Initializing network monitoring service...
+2026-12-27T12:47:39.050Z [INFO] [network-monitoring] 📡 Initial network status: Disconnected
+2026-12-27T12:47:39.051Z [INFO] [network-monitoring] ✅ Network monitoring started successfully
+2026-12-27T12:47:39.051Z [INFO] [miner-manager] 🚀 MinerManager initializing...
+2026-12-27T12:47:39.052Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T12:47:39.055Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T12:47:39.058Z [INFO] [miner-manager] 🔧 Monitoring configured: Unified monitoring every 1 minute, health check every 30 seconds, cleanup every hour
+2026-12-27T12:47:39.061Z [INFO] [miner-manager] 📊 SCHEDULE STATUS - Day: sunday, Time: 13:47, Enabled: false, Periods: 0, Restarts: 0
+2026-12-27T12:47:39.062Z [INFO] [miner-manager] ℹ️ Schedule disabled, ensuring miner is running
+2026-12-27T12:47:39.063Z [INFO] [bootstrap] Initializing Bootstrap Service...
+2026-12-27T12:47:39.088Z [INFO] [bootstrap] Installing dependencies before registration...
+2026-12-27T12:47:39.109Z [ERROR] [miner-software] Error checking CPU compatibility: Command failed: lscpu 2>/dev/null || cat /proc/cpuinfo
+Das System kann den angegebenen Pfad nicht finden.
+Der Befehl "cat" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:47:39.112Z [INFO] [miner-manager] 📋 System compatibility - OS: unknown, Arch: x64, Termux: false, AES: false
+2026-12-27T12:47:39.112Z [ERROR] [miner-manager] ❌ Windows 32-bit is not supported by ccminer/XMRig. Please use 64-bit Windows.
+2026-12-27T12:47:39.114Z [ERROR] [miner-manager] ❌ Cannot start miner: Failed to install ccminer
+2026-12-27T12:47:39.115Z [ERROR] [miner-manager] ❌ Failed to start miner when scheduling is disabled
+2026-12-27T12:47:39.177Z [WARN] [bootstrap] No supported package manager found for OS: unknown
+2026-12-27T12:47:39.215Z [ERROR] [bootstrap] Failed to set executable permissions for ccminer: Command failed: chmod +x apps/ccminer/ccminer
+Der Befehl "chmod" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:47:39.215Z [WARN] [bootstrap] Warning: xmrig not found. Skipping permission fix.
+2026-12-27T12:47:39.247Z [ERROR] [bootstrap] Failed to set executable permissions for vcgencmd: Command failed: chmod +x apps/vcgencmd/vcgencmd
+Der Befehl "chmod" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:47:39.247Z [INFO] [bootstrap] Found existing miner ID: 67f38cb8e353aa486bc33a20. Skipping registration.
+2026-12-27T12:47:39.248Z [INFO] [bootstrap] Registration complete. Triggering optimized startup sequence...
+2026-12-27T12:47:39.248Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T12:47:39.248Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T12:47:39.248Z [INFO] [bootstrap] ✅ Config sync triggered successfully after registration
+2026-12-27T12:47:39.248Z [INFO] [bootstrap] Triggering initial flightsheet fetch after successful registration...
+2026-12-27T12:47:39.249Z [INFO] [miner-manager] 📡 Triggering initial flightsheet fetch after registration...
+2026-12-27T12:47:39.249Z [INFO] [flightsheet] 📡 Fetching flightsheet from API...
+2026-12-27T12:47:39.681Z [WARN] [api] ⚠️ Flightsheet fetch failed (attempt 1/3). Retrying in 1000ms...
+2026-12-27T12:47:39.705Z [INFO] [miner-manager] ✅ Miner error logged to API
+2026-12-27T12:47:41.028Z [WARN] [api] ⚠️ Flightsheet fetch failed (attempt 2/3). Retrying in 1000ms...
+2026-12-27T12:47:42.235Z [WARN] [api] 🚫 Circuit opened for Flightsheet fetch after 3 failures (cooldown 30000ms)
+2026-12-27T12:47:42.236Z [ERROR] [api] ❌ Failed to fetch flightsheet: Request failed with status code 400
+2026-12-27T12:47:42.237Z [ERROR] [flightsheet] ❌ Failed to update flightsheet: Failed to fetch flightsheet
+2026-12-27T12:47:42.237Z [WARN] [miner-manager] ⚠️ Flightsheet fetch did not result in updates
+2026-12-27T12:47:42.238Z [INFO] [miner-manager] No miner running after bootstrap, starting miner...
+2026-12-27T12:47:42.254Z [WARN] [miner-manager] ⚠️ Miner ccminer not found. Attempting automatic installation...
+2026-12-27T12:47:42.254Z [INFO] [miner-manager]   Initial check - Config: apps/ccminer/config.json exists: true
+2026-12-27T12:47:42.255Z [INFO] [miner-manager]   Initial check - Executable: apps/ccminer/ccminer.exe exists: false
+2026-12-27T12:47:42.255Z [INFO] [miner-manager] 🔧 Starting automatic installation for ccminer...
+2026-12-27T12:47:42.269Z [WARN] [hardware] lshw not available or failed, using basic detection: Command failed: command -v lshw > /dev/null 2>&1
+Das System kann den angegebenen Pfad nicht finden.
+
+2026-12-27T12:47:42.289Z [ERROR] [miner-software] Error checking CPU compatibility: Command failed: lscpu 2>/dev/null || cat /proc/cpuinfo
+Das System kann den angegebenen Pfad nicht finden.
+Der Befehl "cat" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:47:42.289Z [INFO] [miner-manager] 📋 System compatibility - OS: unknown, Arch: x64, Termux: false, AES: false
+2026-12-27T12:47:42.290Z [ERROR] [miner-manager] ❌ Windows 32-bit is not supported by ccminer/XMRig. Please use 64-bit Windows.
+2026-12-27T12:47:42.290Z [ERROR] [miner-manager] ❌ Cannot start miner: Failed to install ccminer
+2026-12-27T12:47:42.332Z [INFO] [miner-manager] ✅ Miner error logged to API
+2026-12-27T12:48:22.186Z [INFO] [api] ✅ API Communication Service initialized with URL: https://api.refurbminer.de
+2026-12-27T12:48:22.211Z [INFO] [app] 🧾 Startup baseline: node=v22.18.0, platform=win32, arch=x64, os=10.0.26300
+2026-12-27T12:48:22.265Z [INFO] [config] ConfigService: Valid minerId found, but skipping initial sync to prevent race conditions. Sync will be triggered after bootstrap.
+2026-12-27T12:48:22.267Z [INFO] [network-monitoring] 🌐 Initializing network monitoring service...
+2026-12-27T12:48:22.615Z [INFO] [network-monitoring] 📡 Initial network status: Disconnected
+2026-12-27T12:48:22.616Z [INFO] [network-monitoring] ✅ Network monitoring started successfully
+2026-12-27T12:48:22.616Z [INFO] [miner-manager] 🚀 MinerManager initializing...
+2026-12-27T12:48:22.617Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T12:48:22.620Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T12:48:22.624Z [INFO] [miner-manager] 🔧 Monitoring configured: Unified monitoring every 1 minute, health check every 30 seconds, cleanup every hour
+2026-12-27T12:48:22.627Z [INFO] [miner-manager] 📊 SCHEDULE STATUS - Day: sunday, Time: 13:48, Enabled: false, Periods: 0, Restarts: 0
+2026-12-27T12:48:22.628Z [INFO] [miner-manager] ℹ️ Schedule disabled, ensuring miner is running
+2026-12-27T12:48:22.629Z [INFO] [bootstrap] Initializing Bootstrap Service...
+2026-12-27T12:48:22.651Z [INFO] [bootstrap] Installing dependencies before registration...
+2026-12-27T12:48:22.677Z [ERROR] [miner-software] Error checking CPU compatibility: Command failed: lscpu 2>/dev/null || cat /proc/cpuinfo
+Das System kann den angegebenen Pfad nicht finden.
+Der Befehl "cat" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:48:22.680Z [INFO] [miner-manager] 📋 System compatibility - OS: unknown, Arch: x64, Termux: false, AES: false
+2026-12-27T12:48:22.681Z [ERROR] [miner-manager] ❌ Windows 32-bit is not supported by ccminer/XMRig. Please use 64-bit Windows.
+2026-12-27T12:48:22.684Z [ERROR] [miner-manager] ❌ Cannot start miner: Failed to install ccminer
+2026-12-27T12:48:22.685Z [ERROR] [miner-manager] ❌ Failed to start miner when scheduling is disabled
+2026-12-27T12:48:22.767Z [WARN] [bootstrap] No supported package manager found for OS: unknown
+2026-12-27T12:48:22.807Z [ERROR] [bootstrap] Failed to set executable permissions for ccminer: Command failed: chmod +x apps/ccminer/ccminer
+Der Befehl "chmod" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:48:22.808Z [WARN] [bootstrap] Warning: xmrig not found. Skipping permission fix.
+2026-12-27T12:48:22.847Z [ERROR] [bootstrap] Failed to set executable permissions for vcgencmd: Command failed: chmod +x apps/vcgencmd/vcgencmd
+Der Befehl "chmod" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:48:22.848Z [INFO] [bootstrap] Found existing miner ID: 67f38cb8e353aa486bc33a20. Skipping registration.
+2026-12-27T12:48:22.848Z [INFO] [bootstrap] Registration complete. Triggering optimized startup sequence...
+2026-12-27T12:48:22.849Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T12:48:22.849Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T12:48:22.849Z [INFO] [bootstrap] ✅ Config sync triggered successfully after registration
+2026-12-27T12:48:22.850Z [INFO] [bootstrap] Triggering initial flightsheet fetch after successful registration...
+2026-12-27T12:48:22.850Z [INFO] [miner-manager] 📡 Triggering initial flightsheet fetch after registration...
+2026-12-27T12:48:22.851Z [INFO] [flightsheet] 📡 Fetching flightsheet from API...
+2026-12-27T12:48:22.909Z [INFO] [miner-manager] ✅ Miner error logged to API
+2026-12-27T12:48:23.324Z [WARN] [api] ⚠️ Flightsheet fetch failed (attempt 1/3). Retrying in 1000ms...
+2026-12-27T12:48:24.385Z [WARN] [api] ⚠️ Flightsheet fetch failed (attempt 2/3). Retrying in 1000ms...
+2026-12-27T12:48:25.419Z [WARN] [api] 🚫 Circuit opened for Flightsheet fetch after 3 failures (cooldown 30000ms)
+2026-12-27T12:48:25.420Z [ERROR] [api] ❌ Failed to fetch flightsheet: Request failed with status code 400
+2026-12-27T12:48:25.421Z [ERROR] [flightsheet] ❌ Failed to update flightsheet: Failed to fetch flightsheet
+2026-12-27T12:48:25.421Z [WARN] [miner-manager] ⚠️ Flightsheet fetch did not result in updates
+2026-12-27T12:48:25.422Z [INFO] [miner-manager] No miner running after bootstrap, starting miner...
+2026-12-27T12:48:25.439Z [WARN] [miner-manager] ⚠️ Miner ccminer not found. Attempting automatic installation...
+2026-12-27T12:48:25.440Z [INFO] [miner-manager]   Initial check - Config: apps/ccminer/config.json exists: true
+2026-12-27T12:48:25.440Z [INFO] [miner-manager]   Initial check - Executable: apps/ccminer/ccminer.exe exists: false
+2026-12-27T12:48:25.440Z [INFO] [miner-manager] 🔧 Starting automatic installation for ccminer...
+2026-12-27T12:48:25.461Z [WARN] [hardware] lshw not available or failed, using basic detection: Command failed: command -v lshw > /dev/null 2>&1
+Das System kann den angegebenen Pfad nicht finden.
+
+2026-12-27T12:48:25.481Z [ERROR] [miner-software] Error checking CPU compatibility: Command failed: lscpu 2>/dev/null || cat /proc/cpuinfo
+Das System kann den angegebenen Pfad nicht finden.
+Der Befehl "cat" ist entweder falsch geschrieben oder
+konnte nicht gefunden werden.
+
+2026-12-27T12:48:25.481Z [INFO] [miner-manager] 📋 System compatibility - OS: unknown, Arch: x64, Termux: false, AES: false
+2026-12-27T12:48:25.482Z [ERROR] [miner-manager] ❌ Windows 32-bit is not supported by ccminer/XMRig. Please use 64-bit Windows.
+2026-12-27T12:48:25.482Z [ERROR] [miner-manager] ❌ Cannot start miner: Failed to install ccminer
+2026-12-27T12:48:25.615Z [INFO] [miner-manager] ✅ Miner error logged to API
+2026-12-27T13:02:16.607Z [INFO] [api] ✅ API Communication Service initialized with URL: https://api.refurbminer.de
+2026-12-27T13:02:16.613Z [INFO] [app] 🧾 Startup baseline: node=v20.19.5, platform=linux, arch=x64, os=5.15.167.4-microsoft-standard-WSL2
+2026-12-27T13:02:16.673Z [INFO] [config] ConfigService: Valid minerId found, but skipping initial sync to prevent race conditions. Sync will be triggered after bootstrap.
+2026-12-27T13:02:16.674Z [INFO] [network-monitoring] 🌐 Initializing network monitoring service...
+2026-12-27T13:02:16.728Z [INFO] [network-monitoring] 📡 Initial network status: Connected
+2026-12-27T13:02:16.728Z [INFO] [network-monitoring] ✅ Network monitoring started successfully
+2026-12-27T13:02:16.729Z [INFO] [miner-manager] 🚀 MinerManager initializing...
+2026-12-27T13:02:16.730Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T13:02:16.730Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T13:02:16.730Z [INFO] [miner-manager] 🔧 Monitoring configured: Unified monitoring every 1 minute, health check every 30 seconds, cleanup every hour
+2026-12-27T13:02:16.732Z [INFO] [miner-manager] 📊 SCHEDULE STATUS - Day: sunday, Time: 14:02, Enabled: false, Periods: 0, Restarts: 0
+2026-12-27T13:02:16.733Z [INFO] [bootstrap] Initializing Bootstrap Service...
+2026-12-27T13:13:08.890Z [INFO] [api] ✅ API Communication Service initialized with URL: https://api.refurbminer.de
+2026-12-27T13:13:08.902Z [INFO] [app] 🧾 Startup baseline: node=v20.19.5, platform=linux, arch=x64, os=5.15.167.4-microsoft-standard-WSL2
+2026-12-27T13:13:08.961Z [INFO] [config] ConfigService: Valid minerId found, but skipping initial sync to prevent race conditions. Sync will be triggered after bootstrap.
+2026-12-27T13:13:08.961Z [INFO] [network-monitoring] 🌐 Initializing network monitoring service...
+2026-12-27T13:13:09.027Z [INFO] [network-monitoring] 📡 Initial network status: Connected
+2026-12-27T13:13:09.027Z [INFO] [network-monitoring] ✅ Network monitoring started successfully
+2026-12-27T13:13:09.028Z [INFO] [miner-manager] 🚀 MinerManager initializing...
+2026-12-27T13:13:09.028Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T13:13:09.028Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T13:13:09.028Z [INFO] [miner-manager] 🔧 Monitoring configured: Unified monitoring every 1 minute, health check every 30 seconds, cleanup every hour
+2026-12-27T13:13:09.031Z [INFO] [miner-manager] 📊 SCHEDULE STATUS - Day: sunday, Time: 14:13, Enabled: false, Periods: 0, Restarts: 0
+2026-12-27T13:13:09.032Z [INFO] [bootstrap] Initializing Bootstrap Service...
+2026-12-27T13:16:19.519Z [INFO] [api] ✅ API Communication Service initialized with URL: https://api.refurbminer.de
+2026-12-27T13:16:19.533Z [INFO] [app] 🧾 Startup baseline: node=v20.19.5, platform=linux, arch=x64, os=5.15.167.4-microsoft-standard-WSL2
+2026-12-27T13:16:19.632Z [INFO] [config] ConfigService: Valid minerId found, but skipping initial sync to prevent race conditions. Sync will be triggered after bootstrap.
+2026-12-27T13:16:19.633Z [INFO] [network-monitoring] 🌐 Initializing network monitoring service...
+2026-12-27T13:16:19.679Z [INFO] [network-monitoring] 📡 Initial network status: Connected
+2026-12-27T13:16:19.679Z [INFO] [network-monitoring] ✅ Network monitoring started successfully
+2026-12-27T13:16:19.679Z [INFO] [miner-manager] 🚀 MinerManager initializing...
+2026-12-27T13:16:19.680Z [ERROR] [config] ❌ RIG_TOKEN not found in environment
+2026-12-27T13:16:19.680Z [WARN] [config] ⚠️ Cannot sync config: RIG_TOKEN not found
+2026-12-27T13:16:19.680Z [INFO] [miner-manager] 🔧 Monitoring configured: Unified monitoring every 1 minute, health check every 30 seconds, cleanup every hour
+2026-12-27T13:16:19.684Z [INFO] [miner-manager] 📊 SCHEDULE STATUS - Day: sunday, Time: 14:16, Enabled: false, Periods: 0, Restarts: 0
+2026-12-27T13:16:19.685Z [INFO] [bootstrap] Initializing Bootstrap Service...

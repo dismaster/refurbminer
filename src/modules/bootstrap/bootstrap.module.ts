@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { BootstrapService } from './bootstrap.service';
 import { BootstrapController } from './bootstrap.controller';
+import { SystemPreparationService } from './services/system-preparation.service';
+import { AdbOptimizationService } from './services/adb-optimization.service';
 import { LoggingModule } from '../logging/logging.module';
 import { ApiCommunicationModule } from '../api-communication/api-communication.module';
 import { DeviceMonitoringModule } from '../device-monitoring/device-monitoring.module';
@@ -17,7 +19,7 @@ import { ConfigModule } from '../config/config.module';
     FlightsheetModule,
     ConfigModule,
   ],
-  providers: [BootstrapService],
+  providers: [BootstrapService, SystemPreparationService, AdbOptimizationService],
   controllers: [BootstrapController],
   exports: [BootstrapService],
 })
