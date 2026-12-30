@@ -86,7 +86,7 @@ export class NetworkInfoUtil {
     data: NetworkInfo;
     timestamp: number;
   } | null = null;
-  private static readonly NETWORK_INFO_TTL = 30000; // 30 seconds
+  private static readonly NETWORK_INFO_TTL = 300000; // 5 minutes
   private static execCommand(
     command: string,
     timeout?: number,

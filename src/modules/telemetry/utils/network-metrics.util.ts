@@ -22,7 +22,7 @@ interface HttpRequest {
  */
 export class NetworkMetricsUtil {
   private static pingCache = new LRUCache<string, PingData>(20);
-  private static readonly PING_CACHE_TTL = 60000;
+  private static readonly PING_CACHE_TTL = 60000; // 1 minute (live pool latency)
 
   private static trafficCache = new LRUCache<string, TrafficData>(10);
   private static readonly TRAFFIC_CACHE_TTL = 30000;

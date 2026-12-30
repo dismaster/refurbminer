@@ -17,12 +17,14 @@ export class HardwareInfoUtil {
     'vcgencmd',
   );
 
-  private static deviceInfoCache: {
+  private static staticInfoCache: {
     systemType: string;
-    data: any;
+    data: Record<string, unknown>;
     timestamp: number;
   } | null = null;
-  private static readonly DEVICE_INFO_TTL = 30000; // 30 seconds
+  // Static hardware facts (brand/model/cores/root status) change rarely;
+  // volatile fields (memory, storage, uptime, temperature) stay fresh.
+  private static readonly STATIC_INFO_TTL = 600000; // 10 minutes
   private static lastTemperatureLogAt?: number;
   private static readonly TEMPERATURE_LOG_TTL = 30000; // 30 seconds
 
@@ -58,51 +60,73 @@ export class HardwareInfoUtil {
     const log = logger || (() => {});
 
     const now = Date.now();
-    if (
-      this.deviceInfoCache &&
-      this.deviceInfoCache.systemType === systemType &&
-      now - this.deviceInfoCache.timestamp < this.DEVICE_INFO_TTL
-    ) {
-      return this.deviceInfoCache.data;
+    let staticInfo =
+      this.staticInfoCache &&
+      this.staticInfoCache.systemType === systemType &&
+      now - this.staticInfoCache.timestamp < this.STATIC_INFO_TTL
+        ? this.staticInfoCache.data
+        : null;
+
+    if (!staticInfo) {
+      staticInfo = await this.collectStaticDeviceInfo(systemType, log);
+      this.staticInfoCache = {
+        systemType,
+        data: staticInfo,
+        timestamp: Date.now(),
+      };
     }
 
-    // For non-Termux systems, try enhanced detection first
+    // Volatile fields: cheap /proc reads + the temperature probe.
+    return {
+      ...staticInfo,
+      totalMemory: MemoryInfoUtil.getTotalMemory(),
+      freeMemory: MemoryInfoUtil.getFreeMemory(),
+      totalStorage: StorageInfoUtil.getTotalStorage(),
+      freeStorage: StorageInfoUtil.getFreeStorage(),
+      systemUptime: await this.getSystemUptime(systemType),
+      cpuTemperature: await CpuTemperatureUtil.getCpuTemperature(
+        systemType,
+        logger,
+      ),
+    };
+  }
+
+  /**
+   * Static hardware facts, cached for STATIC_INFO_TTL: expensive probes
+   * (lshw, brand/model files, su/adb checks) run at most every 10 minutes
+   * instead of on every telemetry tick.
+   */
+  private static async collectStaticDeviceInfo(
+    systemType: string,
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<Record<string, unknown>> {
     if (systemType !== 'termux') {
       const enhancedInfo = await this.getEnhancedDeviceInfo(systemType, log);
       if (enhancedInfo.hardwareDetectionMethod === 'lshw') {
-        return enhancedInfo;
+        const {
+          totalMemory: _tm,
+          freeMemory: _fm,
+          totalStorage: _ts,
+          freeStorage: _fs,
+          systemUptime: _su,
+          cpuTemperature: _ct,
+          ...staticRest
+        } = enhancedInfo;
+        return staticRest;
       }
     }
 
-    // Fallback to basic detection
-    const totalMemory = MemoryInfoUtil.getTotalMemory();
-    const freeMemory = MemoryInfoUtil.getFreeMemory();
-    const totalStorage = StorageInfoUtil.getTotalStorage();
-    const freeStorage = StorageInfoUtil.getFreeStorage();
-
-    const data = {
+    return {
       hwBrand: await DeviceBrandModelUtil.getBrand(systemType),
       hwModel: await DeviceBrandModelUtil.getModel(systemType),
       architecture: this.getArchitecture(),
       os: await this.getOsVersion(),
       cpuCount: await this.getCpuCount(),
       cpuModel: await this.getCpuThreads(),
-      cpuTemperature: await CpuTemperatureUtil.getCpuTemperature(
-        systemType,
-        logger,
-      ),
-      systemUptime: await this.getSystemUptime(systemType),
-      totalMemory: totalMemory,
-      freeMemory: freeMemory,
-      totalStorage: totalStorage,
-      freeStorage: freeStorage,
       adbEnabled: await this.isAdbEnabled(systemType),
       suAvailable: await isSuAvailable(systemType),
       hardwareDetectionMethod: 'basic',
     };
-
-    this.deviceInfoCache = { systemType, data, timestamp: Date.now() };
-    return data;
   }
 
   /** ✅ Get enhanced hardware info using lshw */
