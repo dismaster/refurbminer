@@ -11,6 +11,8 @@ import * as dotenv from 'dotenv';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 import { execCommand } from '../../shared/utils/exec-command.util';
+import { errMessage } from '../../shared/utils/error-message.util';
+import { CpuTemperatureUtil } from '../telemetry/utils/hardware/cpu-temperature.util';
 import { DEFAULT_API_URL } from '../../shared/utils/api-url.util';
 
 // Define config interface to fix TypeScript errors
@@ -63,6 +65,12 @@ export class BootstrapService implements OnModuleInit {
       'bootstrap',
     );
     await this.systemPreparation.detectAndFixLibraryIssues();
+
+    // STEP 1.6: Windows-only CPU temperature probe (LibreHardwareMonitor)
+    // Non-blocking: PowerShell/WMI probes must never delay boot.
+    if (process.platform === 'win32') {
+      void this.probeWindowsTemperatureSupport().catch(() => undefined);
+    }
 
     // STEP 2: Registration process (now that network tools are available)
     // --- ENFORCE: Do not proceed until minerId is assigned by backend ---
@@ -187,6 +195,109 @@ export class BootstrapService implements OnModuleInit {
   }
 
   /** ✅ Ensure local configuration file exists */
+  /**
+   * Windows: test whether a CPU temperature source is available
+   * (LibreHardwareMonitor web server / headless CLI via WMI) and, when the
+   * PawnIO driver is missing and we run elevated, install it via winget.
+   * Never blocks boot: all steps are bounded and failure-tolerant.
+   */
+  private async probeWindowsTemperatureSupport(): Promise<void> {
+    const source = await CpuTemperatureUtil.probeLhmSource();
+    if (source) {
+      this.loggingService.log(
+        `✅ Windows CPU temperature source available (LibreHardwareMonitor via ${source})`,
+        'INFO',
+        'bootstrap',
+      );
+      return;
+    }
+
+    const pawnioInstalled = await this.isPawnIoInstalled();
+    if (!pawnioInstalled && (await this.isElevated())) {
+      if (await this.isWingetAvailable()) {
+        this.loggingService.log(
+          'PawnIO driver missing — attempting winget install...',
+          'WARN',
+          'bootstrap',
+        );
+        try {
+          await execCommand(
+            'winget install --id namazso.PawnIO -e --accept-package-agreements --accept-source-agreements',
+            { timeout: 120000 },
+          );
+          this.loggingService.log(
+            '✅ PawnIO installed via winget',
+            'INFO',
+            'bootstrap',
+          );
+        } catch (error) {
+          this.loggingService.log(
+            `⚠️ PawnIO winget install failed: ${errMessage(error)}`,
+            'WARN',
+            'bootstrap',
+          );
+        }
+      } else {
+        // winget alias not registered (common on stripped/fresh Windows):
+        // these are the exact fixes that worked on a real rig. The PATH
+        // entry must be set persistently (user env), not just per session.
+        this.loggingService.log(
+          'ℹ️ winget not available. To enable it: Add-AppxPackage -RegisterByFamilyName ' +
+            '-MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe, then add ' +
+            '%LOCALAPPDATA%\\Microsoft\\WindowsApps to the USER PATH persistently ' +
+            '([Environment]::SetEnvironmentVariable("Path", <userPath> + ";%LOCALAPPDATA%\\Microsoft\\WindowsApps", "User")). ' +
+            'After that: winget install --id namazso.PawnIO --exact.',
+          'INFO',
+          'bootstrap',
+        );
+      }
+    }
+
+    this.loggingService.log(
+      'ℹ️ No CPU temperature source on Windows. To enable: winget install namazso.PawnIO, ' +
+        'then run LibreHardwareMonitor elevated with Remote Web Server enabled (or its headless CLI).',
+      'INFO',
+      'bootstrap',
+    );
+  }
+
+  /** ✅ PawnIO driver registered as a Windows system driver? */
+  private async isPawnIoInstalled(): Promise<boolean> {
+    try {
+      const output = (
+        await execCommand(
+          'powershell -Command "(Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -like \'*pawnio*\' } | Measure-Object).Count"',
+          { timeout: 10000 },
+        )
+      ).trim();
+      return parseInt(output, 10) > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** ✅ winget CLI reachable? (alias may be unregistered on fresh Windows) */
+  private async isWingetAvailable(): Promise<boolean> {
+    try {
+      const output = (
+        await execCommand('winget --version', { timeout: 10000 })
+      ).trim();
+      return /^v?\d/.test(output);
+    } catch {
+      return false;
+    }
+  }
+
+  /** ✅ Running with administrator rights? (`net session` fails otherwise) */
+  private async isElevated(): Promise<boolean> {
+    try {
+      await execCommand('net session', { timeout: 5000 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private async ensureConfigExists() {
     const configDir = 'config';
 

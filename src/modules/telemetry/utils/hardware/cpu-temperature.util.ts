@@ -118,13 +118,23 @@ export class CpuTemperatureUtil {
   }
 
   /**
+   * Probe which LibreHardwareMonitor source is reachable (web server or
+   * WMI namespace). Public so bootstrap can report support at startup.
+   */
+  public static async probeLhmSource(): Promise<'web server' | 'wmi' | null> {
+    const result = await this.readLhmTemperature();
+    return result?.source ?? null;
+  }
+
+  /**
    * Query LibreHardwareMonitor: Remote Web Server JSON first, then the
    * WMI namespaces used by headless LHM CLI forks. Null when LHM is not
    * running (the common case on dev machines).
    */
-  private static async getLhmCpuTemperature(
-    log: (message: string, level: string, category: string) => void,
-  ): Promise<number | null> {
+  private static async readLhmTemperature(): Promise<{
+    temperature: number;
+    source: 'web server' | 'wmi';
+  } | null> {
     try {
       const response = await fetch('http://127.0.0.1:8085/data.json', {
         signal: AbortSignal.timeout(1500),
@@ -132,12 +142,7 @@ export class CpuTemperatureUtil {
       if (response.ok) {
         const temperature = parseLhmSensorJson(await response.json());
         if (temperature !== null) {
-          log(
-            'Using LibreHardwareMonitor web server temperature',
-            'DEBUG',
-            'hardware',
-          );
-          return temperature;
+          return { temperature, source: 'web server' };
         }
       }
     } catch {
@@ -157,18 +162,28 @@ export class CpuTemperatureUtil {
         ).trim();
         const temperature = parseWmiSensorJson(JSON.parse(output));
         if (temperature !== null) {
-          log(
-            `Using LibreHardwareMonitor WMI temperature (${namespace})`,
-            'DEBUG',
-            'hardware',
-          );
-          return temperature;
+          return { temperature, source: 'wmi' };
         }
       } catch {
         // namespace not populated — try next / give up
       }
     }
 
+    return null;
+  }
+
+  private static async getLhmCpuTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number | null> {
+    const result = await this.readLhmTemperature();
+    if (result) {
+      log(
+        `Using LibreHardwareMonitor temperature (${result.source})`,
+        'DEBUG',
+        'hardware',
+      );
+      return result.temperature;
+    }
     return null;
   }
 
