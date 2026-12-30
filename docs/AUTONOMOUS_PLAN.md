@@ -155,7 +155,8 @@ Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**
 - [x] **G2** NestJS 12 Evaluations-Spike (kein Upgrade mehr!): Decision-Doku — Jest braucht Node ≥24.9 (ESM), Webpack-Flags deprecated (→ Rspack), Lifecycle-Hook-Reihenfolge ändert sich (`app.module.ts` hängt an Module-Reorder: "Bootstrap before MinerManager"!). Ergebnis: Go/No-Go + Migrationsplan.
   - ✅ **NO-GO** (wiedervor Evaluate mid-2027): Hook-Order-Risiko (10 onModuleInit-Services + Order-Comments), Webpack→Rspack-Umbau + Termux-ungetestet, keine v12-Features nötig (0 Terminus/NATS/Fastify/direktes axios). Doku: `docs/NESTJS12_EVALUATION.md` (Audit-Tabelle + 5-Schritte-Migrationsplan).
 - [ ] **G3** Frontend-Extraktion aus `index.html`-Monolith (optional, erst wenn G1/G2 entschieden sind).
-- [ ] **G4** Retry-Dedup in miner-utils (miner-summary/threads/pool: identische AbortController+Retry-Schleifen) → shared util (Muster: async-timeout.util).
+- [x] **G4** Retry-Dedup in miner-utils (miner-summary/threads/pool: identische AbortController+Retry-Schleifen) → shared util (Muster: async-timeout.util).
+  - ✅ `shared/utils/retry.util.ts` (`withRetry`: linear backoff `base*attempt`, label-basierte Logs, Timeout-Variante, last-error-rethrow) + 6 Unit-Tests; alle 3 miner-utils delegieren (Fallbacks erhalten). Bonus: vendor in eslint-ignores, `test-ip-detection.js`-Referenz in eslint-config aktualisiert. Gates: tsc 0 · lint 0 errors · **30/30** tests · build+boot grün.
 
 ---
 

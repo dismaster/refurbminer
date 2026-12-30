@@ -6,7 +6,12 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['eslint.config.mjs', 'dist', 'node_modules'],
+    ignores: [
+      'eslint.config.mjs',
+      'dist',
+      'node_modules',
+      'src/public/vendor',
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
@@ -43,7 +48,7 @@ export default tseslint.config(
   },
   {
     // CommonJS build/infra scripts — require() is the correct style there.
-    files: ['scripts/**/*.js', 'webpack.config.js', 'test-ip-detection.js'],
+    files: ['scripts/**/*.js', 'webpack.config.js'],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
     },

@@ -1,5 +1,6 @@
 import * as os from 'os';
 import { execCommand } from '../../../../shared/utils/exec-command.util';
+import { withRetry } from '../../../../shared/utils/retry.util';
 
 import { MinerApiConfigUtil } from './miner-api-config.util';
 
@@ -223,88 +224,54 @@ export class MinerThreadsUtil {
 
   /** ✅ Get XMRig thread statistics */
   private static async getXmrigThreadStats(): Promise<any[]> {
-    const maxRetries = 3;
     const timeoutMs = 10000; // Increased to 10 seconds
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        const baseUrl = await MinerApiConfigUtil.getXmrigApiUrl();
+    try {
+      return await withRetry(
+        async () => {
+          const baseUrl = await MinerApiConfigUtil.getXmrigApiUrl();
 
-        if (attempt > 1) {
-          // XMRig threads retry
-        }
+          // Manual timeout control for better error handling
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-        // Manual timeout control for better error handling
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+          const response = await fetch(`${baseUrl}/1/summary`, {
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            signal: controller.signal,
+          });
 
-        const response = await fetch(`${baseUrl}/1/summary`, {
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          signal: controller.signal,
-        });
+          clearTimeout(timeoutId);
 
-        clearTimeout(timeoutId);
-
-        if (!response.ok) {
-          if (attempt < maxRetries) {
-            console.warn(
-              `⚠️ XMRig threads API status ${response.status} (attempt ${attempt}) - retrying...`,
-            );
-            await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-            continue;
+          if (!response.ok) {
+            throw new Error(`API status ${response.status}`);
           }
+
+          const json = await response.json();
+
+          // XMRig provides thread hashrates in the main summary endpoint
+          // Structure: "threads": [[8.3, 6.76, null], [24.18, 23.79, null], ...]
+          if (json.hashrate?.threads && Array.isArray(json.hashrate.threads)) {
+            return json.hashrate.threads.map(
+              (threadHashrates: number[], index: number) => ({
+                coreId: index,
+                // First element is current hashrate, second is average, third is highest
+                hashrate: threadHashrates[0] || 0, // Current hashrate
+                averageHashrate: threadHashrates[1] || 0, // Average hashrate
+                maxHashrate: threadHashrates[2] || 0, // Max hashrate (may be null)
+              }),
+            );
+          }
+
           return this.getDefaultThreadStats();
-        }
-
-        const json = await response.json();
-
-        // XMRig provides thread hashrates in the main summary endpoint
-        // Structure: "threads": [[8.3, 6.76, null], [24.18, 23.79, null], ...]
-        if (json.hashrate?.threads && Array.isArray(json.hashrate.threads)) {
-          return json.hashrate.threads.map(
-            (threadHashrates: number[], index: number) => ({
-              coreId: index,
-              // First element is current hashrate, second is average, third is highest
-              hashrate: threadHashrates[0] || 0, // Current hashrate
-              averageHashrate: threadHashrates[1] || 0, // Average hashrate
-              maxHashrate: threadHashrates[2] || 0, // Max hashrate (may be null)
-            }),
-          );
-        }
-
-        return this.getDefaultThreadStats();
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
-        const isTimeout =
-          errorMessage.includes('timeout') || errorMessage.includes('aborted');
-
-        if (attempt < maxRetries) {
-          console.warn(
-            `⚠️ XMRig threads attempt ${attempt} failed: ${errorMessage} - retrying...`,
-          );
-          // Wait before retry (exponential backoff)
-          await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-          continue;
-        }
-
-        if (isTimeout) {
-          console.error(
-            `🕐 XMRig threads timeout after ${maxRetries} attempts - API may be slow`,
-          );
-        } else {
-          console.error(
-            `❌ Failed to get XMRig thread stats after ${maxRetries} attempts: ${errorMessage}`,
-          );
-        }
-
-        return this.getDefaultThreadStats();
-      }
+        },
+        { label: 'XMRig threads' },
+      );
+    } catch {
+      // withRetry already logged the final failure
+      return this.getDefaultThreadStats();
     }
-
-    return this.getDefaultThreadStats();
   }
 
   /** ✅ Parse CCMiner thread output */
