@@ -3,13 +3,17 @@
 /node_modules
 /build
 /images
+*.tsbuildinfo
 
-# Logs
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
+# Logs & runtime data
+/logs
+/storage
+*.log
+*.bak
+
+# Environment — never commit secrets
+.env
+!.env.example
 
 # OS
 .DS_Store
@@ -45,15 +49,8 @@ pids
 *.pid.lock
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
-report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+report.[0-9]*_[0-9]*_[0-9]*_[0-9]*.json
 
-# Miner Apps
+# Miner Apps (binaries are managed by the bootstrap, not committed as source)
 /apps/ccminer/*
 /apps/xmrig/*
-/test
-package-lock.json
-*.bak
-*.log
-/docs
-*.md
-test-ip-detection.js
