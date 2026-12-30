@@ -39,7 +39,7 @@ export class NetworkMetricsUtil {
   private static externalIpCache: ExternalIpCache | null = null;
   private static readonly EXTERNAL_IP_CACHE_TTL = 300000;
 
-  private static readonly HTTP_TIMEOUT = 5000;
+  private static readonly HTTP_TIMEOUT = 3000;
 
   private static readonly MAX_INTERFACES = 10;
 

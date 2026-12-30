@@ -3,9 +3,9 @@
  */
 export const NETWORK_CONSTANTS = {
   // Max retry attempts for network operations
-  MAX_RETRIES: 3,
-  RETRY_DELAY: 1000, // 1 second
+  MAX_RETRIES: 2,
+  RETRY_DELAY: 500, // 0.5 seconds
 
   // HTTP request timeout in milliseconds
-  HTTP_TIMEOUT: 5000,
+  HTTP_TIMEOUT: 3000,
 };

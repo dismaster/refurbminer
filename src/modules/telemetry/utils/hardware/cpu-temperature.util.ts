@@ -87,13 +87,33 @@ export class CpuTemperatureUtil {
   private static async getWindowsCpuTemperature(
     log: (message: string, level: string, category: string) => void,
   ): Promise<number> {
-    // Optional: LibreHardwareMonitor web server (localhost:8085) or its
-    // headless CLI via WMI. Feature-detected; absent => fall through.
-    const lhmTemperature = await this.getLhmCpuTemperature(log);
-    if (lhmTemperature !== null) {
-      return lhmTemperature;
+    // Probe both sources concurrently (LHM web server/WMI first, ACPI as
+    // fallback) so the slower one never delays the other.
+    const [lhm, acpi] = await Promise.allSettled([
+      this.readLhmTemperature(),
+      this.getAcpiTemperature(log),
+    ]);
+
+    if (lhm.status === 'fulfilled' && lhm.value !== null) {
+      log(
+        `Using LibreHardwareMonitor temperature (${lhm.value.source})`,
+        'DEBUG',
+        'hardware',
+      );
+      return lhm.value.temperature;
     }
 
+    if (acpi.status === 'fulfilled' && acpi.value !== null) {
+      return acpi.value;
+    }
+
+    return 0;
+  }
+
+  /** ✅ ACPI thermal zone temperature in °C, or null when unavailable */
+  private static async getAcpiTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number | null> {
     try {
       const output = (
         await this.execCommand(
@@ -114,7 +134,7 @@ export class CpuTemperatureUtil {
         'hardware',
       );
     }
-    return 0;
+    return null;
   }
 
   /**
@@ -169,21 +189,6 @@ export class CpuTemperatureUtil {
       }
     }
 
-    return null;
-  }
-
-  private static async getLhmCpuTemperature(
-    log: (message: string, level: string, category: string) => void,
-  ): Promise<number | null> {
-    const result = await this.readLhmTemperature();
-    if (result) {
-      log(
-        `Using LibreHardwareMonitor temperature (${result.source})`,
-        'DEBUG',
-        'hardware',
-      );
-      return result.temperature;
-    }
     return null;
   }
 
