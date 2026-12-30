@@ -1,0 +1,171 @@
+# RefurbMiner Autonomous Improvement Plan
+
+Date: 2026-12-30
+Status: Living document — checkbox und "Last verified" aktualisieren, wenn ein Batch landet.
+Basis: Vollanalyse 2026-12-30 (Dependencies, Security, Code, Tests, Frontend, Build) + abgeschlossener `FIX_PLAN.md`.
+
+Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**. Jeder Punkt hat eine ID, eine konkrete Änderung, eine Datei-Referenz und ein **testbares Akzeptankriterium**. Ein Batch ist "done", wenn alle Punkte-checked oder explizit mit Grund `[-]` verschoben sind.
+
+## Wie wir arbeiten
+
+- `[ ]` = offen · `[~]` = in Arbeit · `[x]` = done + verifiziert · `[-]` = deferred/false positive (Grund inline)
+- **Reihenfolge:** Phasen A → F strikt von oben nach unten. Phase G nur mit explizitem Go.
+- **Verification-Gate nach jedem Batch** (alle müssen grün sein, sonst kein Commit):
+  1. `npx tsc -p tsconfig.build.json --noEmit`
+  2. `npm run build`
+  3. `npm test` (ab Phase B)
+  4. Boot-Check: `node dist/main.js` → Log enthält "All modules initialized successfully" + "Nest application successfully started", danach strg+c / SIGTERM → sauberer Shutdown-Trace
+- **Never touch:** `logs/`, `storage/` (Runtime-Artefakte), `apps/` (Binaries), `dist/`
+- **Ein Batch = ein Commit** mit Conventional-Commits-Message; Punkte in diesem Dokument abhaken.
+- **Niemals:** Verhalten ändern "nebenbei" — jeder Punkt ist isoliert und reversibel.
+- Bei Termux-spezifischem Code: nach jedem Backend-Batch `npm run build:termux` zusätzlich ausführen (Build-Pfad-Divergenz ist ein bekanntes Risiko).
+
+---
+
+## Phase A — Quick Wins & Security (sofort, minimales Risiko)
+
+- [x] **A1** `npm audit fix` ausführen (dev-Chain: @swc/cli→0.8, cross-spawn, piscina, proxy-addr, @xhmikosr/*) + **axios 1.13.4 → 1.23.0** (fixt ~30 Advisories: SSRF, Prototype Pollution, CRLF).
+  - Files: `package.json`, `package-lock.json`
+  - Akzeptanz: `npm audit` → 0 high/critical in Prod-Dependencies; Gate 1+2+4 grün; Smoke: API-Call an Cloud-API funktioniert (Register/Telemetry-Endpoint erreichbar).
+- [x] **A2** NestJS **11.1.12 → 11.2.16** (Patch-Minor innerhalb v11; fixt path-to-regexp/multer-Advisories **ohne** Major-Jump auf v12).
+  - Files: `package.json` (@nestjs/* + @nestjs/cli + @nestjs/schematics + @nestjs/testing)
+  - Akzeptanz: Gate 1–4 grün; `npm audit` zeigt keine @nestjs/core-Advisories mehr.
+- [x] **A3** `.env` aus Git-Index nehmen: `git rm --cached .env`, `.env` in `.gitignore` ergänzen, `.env.example` mit Platzhaltern anlegen (RIG_TOKEN=, API_URL=, LOG_LEVEL=, …).
+  - Files: `.gitignore`, `.env.example` (neu), `.env` (untracked)
+  - Akzeptanz: `git ls-files .env` → leer; `git check-ignore .env` → Treffer; README-Setup-Section verweist auf `.env.example`.
+  - Hinweis: Historie enthält mal `RIG_TOKEN=abc123…` → falls das ein echtes Token war, **rotieren** (User-Action, nicht Code).
+- [x] **A4** `postbuild:fallback` reparieren: `fs.copyfileSync` → `fs.copyFileSync` (Skript wirft aktuell bei jedem Lauf).
+  - Files: `package.json:22`
+  - Akzeptanz: `npm run postbuild:fallback` läuft fehlerfrei durch; `dist/public/` enthält index.html + styles.
+- [x] **A5** `.gitignore`-Bereinigung (widerspricht sich selbst, blockiert sogar dieses Dokument):
+  - Raus: `*.md`, `/docs`, `/test`, `package-lock.json` (sind/waren getrackt → Ignore-Regeln erzeugen nur verwirrende Lücken)
+  - Rein: `*.tsbuildinfo`, `logs/`, `storage/`, `config/*.bak`
+  - Untracken: `git rm --cached logs/app.log storage/hashrate-history.json storage/telemetry.json tsconfig.tsbuildinfo tsconfig.build.tsbuildinfo`
+  - Akzeptanz: `git ls-files | grep -E '^(logs|storage)/|tsbuildinfo'` → leer; `docs/AUTONOMOUS_PLAN.md` ist commitbar; `git status` nach Build sauber.
+- [x] **A6** `engines`-Feld in `package.json` setzen (`"node": ">=20.19"` als Untergrenze; Termux hat neueres — nur Untergrenze pinnen, keine Obergrenze).
+  - Akzeptanz: `npm install` auf altem Node warnt; kein Laufzeit-Verhalten geändert.
+- [ ] **A7** `UPDATE_SCRIPT_SHA256` aktivieren (User-Action): Hash des vertrauenswürdigen `update_refurbminer.sh` in `.env`/Doku setzen.
+  - Akzeptanz: Update-Pfad verweigert bei Hash-Mismatch (Code existiert bereits aus FIX_PLAN B3 — nur Pin setzen + Doku-Notiz in README/.env.example).
+
+**Phase-A-Gate:** `npm audit` (prod) = 0 critical/high · Gates 1–4 grün · `.env` untracked · Docs commitbar.
+
+---
+
+## Phase B — Test- & CI-Fundament (Voraussetzung für alles andere)
+
+- [ ] **B1** Jest-Setup für `src`: `test`-Script + `jest`-Key in `package.json` (ts-jest, `rootDir: src`, `testRegex: .*\.spec\.ts$`, coverage-Threshold initially 0).
+  - Akzeptanz: `npm test` findet und führt Specs aus `src/` aus; `npm run test:cov` läuft.
+- [ ] **B2** Kaputte/leere Specs ersetzen:
+  - `app.controller.spec.ts` ist currently eine **Kopie des Controllers ohne describe/it** → durch echten Test ersetzen (Controller liefert index.html / sendFile-Pfad).
+  - `test/app.e2e-spec.ts:23` erwartet `'Hello World!'` → Erwartung an aktuelles Verhalten anpassen (`dist/public/index.html` ausgeliefert).
+  - Akzeptanz: `npm test` grün, 0 "Passado sem asserções"-Specs; E2E-Test matcht echten Route-Verhalten.
+- [ ] **B3** Echte Unit-Tests für risikoreiche Logik (nicht Boilerplate "should be defined"):
+  - `config.service.ts:cleanupConfig` (Benchmark-Feld-Erhalt — data-loss-Bug aus FIX_PLAN A3, Regressionsschutz!)
+  - `shared/utils/*` (withTimeout, errMessage, fileExists, execCommand)
+  - `scripts/smart-build.js` Pfad-Auswahl (reine Logik, ohne Termux mockbar)
+  - Akzeptanz: `npm test` ≥ 15 echte Tests, grün; jedes util mit ≥ 1 Edge-Case-Test.
+- [ ] **B4** Lint/Format-Automation: `lint` (`eslint .`) + `format:check` (`prettier --check .`) Scripts; `eslint.config.mjs`: `ecmaVersion` 5 → ES2022, `no-explicit-any` vorerst `warn` (Flut existsiert, Phase D räumt auf), `no-floating-promises` → `error`.
+  - Akzeptanz: `npm run lint` exits 0 (oder nur warnings, die als solche markiert sind); CI führt es aus.
+- [ ] **B5** CI (GitHub Actions, `.github/workflows/ci.yml`): install → lint → `tsc --noEmit` → `npm test` → `npm run build`. Node 22.x matrix + 1 Termux-ähnlicher Pfad (build:termux) falls Runner ARM kann — sonst nur x64.
+  - Akzeptanz: PR-Check grün auf aktueller main; Rote-Batch-Regression wird von CI gefangen (mit absichtlich kaputtem Test testen, dann reverten).
+
+**Phase-B-Gate:** `npm test` > 0 echte grüne Tests · `npm run lint` clean · CI grün.
+
+---
+
+## Phase C — API-Härtung & Validierung
+
+- [ ] **C1** DTOs + globale `ValidationPipe` (class-validator/class-transformer) für alle Controller-Endpoints:
+  - `actions.controller.ts`, `miner-software.controller.ts:41-79`, `flightsheet.controller.ts:18`, `logging.controller.ts:9` (`limit` validieren!), `api-communication.controller.ts`, `miner-manager.controller.ts`
+  - Akzeptanz: E2E-Tests senden kaputte Bodies (fehlende Felder, falsche Typen) → 400, kein 500; Validierung greift vor Service-Logik.
+- [ ] **C2** Security-Header + CORS einschränken: `helmet` (oder manuelle Headers) + `enableCors({ origin: [...] })` aus Env (`CORS_ORIGINS`), Default = localhost-only.
+  - Akzeptanz: Preflight von fremdem Origin abgelehnt; `X-Content-Type-Options` etc. in Response-Headern; Dashboard (gleicher Origin) funktioniert unverändert.
+- [ ] **C3** Rate-Limiting für Action-Endpoints (`/miner/*` POSTs) via `@nestjs/throttler` (z. B. 30 req/min/IP, Konfigurierbar).
+  - Akzeptanz: 31. Request in Minute → 429; normale Dashboard-Nutzung unaffected.
+- [ ] **C4** API-Resilience (Katalog-Punkt 8, unvollständig): Exponential-Backoff + Jitter für Cloud-API-Calls bei 5xx/Netzwerkfehlern (max 3 Versuche), Timeout bleibt; kein Circuit-Breaker (too much for now).
+  - Files: `api-communication.service.ts` (+ Tests mit gemocktem fehlschlagendem HTTP)
+  - Akzeptanz: Unit-Test: 3 failures → 4. Versuch nicht mehr; Backoff-Delays wachsen; bestehende Timeouts unverändert.
+- [ ] **C5** Rig-Token-Pfad fixen: `config/rig-token.txt` relativ zu `process.cwd()` → relativ zur App-Root (`__dirname`-basiert); duplizierte Token-Logik (`config.service.ts:343-355`) in einen shared util auslagern.
+  - Akzeptanz: App startet aus beliebigem cwd und findet Token-File; nur eine Logik-Stelle (grep).
+- [ ] **C6** API-URL single-source: 3 hardcoded Copies (`api-communication.service.ts:28`, `config.service.ts:97`, `bootstrap.service.ts:215`) → eine Config-Stelle (ConfigService) mit Env-Fallback.
+  - Akzeptanz: `grep -r "api.refurbminer.de" src/` → max. 1 Treffer (in Config); Boot unverändert.
+
+**Phase-C-Gate:** E2E-Validierungstests grün · 429/400-Tests grün · CORS-Test · Gate 1–4 + build:termux.
+
+---
+
+## Phase D — Code-Qualität (Dedup & Typen)
+
+- [ ] **D1** `execCommand`-Dedup: 11 Kopien → `shared/utils/exec-command.util.ts` (existiert bereits, wird nur von Bootstrap genutzt). Reihemäßig: miner-utils (4), telemetry-utils (3), os-detection, network-monitoring, miner-manager, miner-software, flightsheet.
+  - Akzeptanz: `grep -c` für private execCommand-Definitionen → 1; gates + termux-build grün; manueller Smoke: eine Miner-Aktion + Telemetry-Zyklus funktioniert.
+- [ ] **D2** Overlap-Guards nachrüsten (inkonsistent — actions/miner-data/telemetry haben sie, hier nicht):
+  - `config.service.ts:176-181` (60s-Sync ohne In-Flight-Schutz)
+  - `network-monitoring.service.ts:348` (Interval-Task kann >30s dauern)
+  - Akzeptanz: Unit-Test/Code-Review: zweiter Tick während laufendem ersten wird übersprungen (Muster wie `actionsCheckInFlight`).
+- [ ] **D3** Leere `catch {}` in `os-detection.service.ts` (8 Stellen: 129, 133, 143, 147, 308, 323, 355, 369) → `log.debug` mit Kontext; gleiche Behandlung für still-verschluckte Fehler in `network-info.util.ts:1448` / `logging.service.ts:278`.
+  - Akzeptanz: keine leeren catch-Blöcke mehr (grep); Debug-Log erscheint bei Fehlerpfad (Test).
+- [ ] **D4** `error.message` ohne Guard → bestehendes `errMessage` util (actions:276, api-communication:191/295/343, diverse `catch (error: any)`).
+  - Akzeptanz: `grep` für `catch (error: any)` / unguarded `.message` in src/ → 0 (oder dokumentierte Ausnahmen).
+- [ ] **D5** `any`-Abbau in Hot-Spots: `api-communication.service.ts` (Signaturen → typisierte Response-Interfaces), `flightsheet.service.ts:161-458`. (hardware/network-info-utils bleiben für Phase G.)
+  - Akzeptanz: `no-explicit-any` in diesen Dateien → 0 warnings; tsc strict bleibt grün.
+- [ ] **D6** DI-Fix: `actions.service.ts:336` manuelles `new OsDetectionService(...)` → normaler NestJS-Injection.
+  - Akzeptanz: Boot grün; Action-Pfad, der OS-Detection nutzt, funktioniert (Test/Smoke).
+- [ ] **D7** Dead Code raus: auskommentierte Blöcke (`miner-data.service.ts:114-118`, `environment-config.util.ts:139-148`), duplizierte `delay()`-Helper, toter Zweig `process.platform === 'android'` (`smart-build.js:18` — existiert in Node nie; Termux-Erkennung läuft über `$PREFIX`).
+  - Akzeptanz: gates grün; keine Functionality-Änderung (reines Löschen).
+
+**Phase-D-Gate:** grep-Counts erfüllt · Gates 1–4 + termux-build · Smoke: Miner-Start/Stop + Telemetry + OS-Detection.
+
+---
+
+## Phase E — Frontend (Dashboard)
+
+- [ ] **E1** CDN-Abhängigkeiten absichern: `chart.js` **version-pinnen** (aktuell unpinned = latest → Major-Update kann brechen), CoreUI/Font Awesome pinnen; für Offline-Rigs: Vendor-Files lokal in `src/public/vendor/` (build kopiert sie mit).
+  - Akzeptanz: Dashboard rendert offline (Netzwerk blockiert) — index.html lädt alle Assets lokal; keine unpinned CDN-URLs mehr.
+- [ ] **E2** XSS-Härtung: 26 `innerHTML`-Stellen mit API-Daten → Escape-Helper (oder `textContent` wo möglich) für: `activity.message` (655-658), Health-`message` (316-337), Mining-Periods/Schedules (1228-1327).
+  - Akzeptanz: Test/Manuell: API-Feld mit `<script>alert(1)</script>` wird als Text angezeigt, nicht ausgeführt.
+- [ ] **E3** Frontend-Cleanup: tote CSS-Dateien (`styles.css`, `cookie-consent.css`, `two-factor-input.css`, `slider.css` — werden nicht gelinkt) löschen oder verlinken; `setInterval` ohne Cleanup (`index.html:1402`) → Cleanup bei `pagehide`/`beforeunload`.
+  - Akzeptanz: keine ungenutzten CSS-Referenzen im Repo; kein Leak-Warnsignal (manuell: Tab schließen → keine Timer mehr).
+- [ ] **E4** Versions-Drift: README-Badge `1.0.0` vs. package.json `1.4.0` → Badge-Wert aus package.json generieren (Skript in CI) oder manuell syncen.
+  - Akzeptanz: Badge = package.json-Version; CI-Check vergleicht beide.
+
+**Phase-E-Gate:** Offline-Render-Check · XSS-Manual-Test · Dashboard-Funktionen (Tabs, Charts, Actions) Smoke.
+
+---
+
+## Phase F — Build & Repo
+
+- [ ] **F1** Build-Varianten konsolidieren: `build`/`build:smart`/`build:only` sind Duplikate → `build` (smart) + `build:termux` + `build:tsc` behalten, `build:only`/`build:webpack` als explizite Escape-Hatches markieren oder entfernen; `standard`-Pfad in `smart-build.js` cleaned dist vor Build (wie termux-Pfad).
+  - Akzeptanz: `npm run build` aus sauberem + dirty dist → identisches Ergebnis; Doku (scripts/README.md, TERMUX.md) matcht reale Pfade.
+- [ ] **F2** `webpack.config.js` härten: `mode`, `externals` (node_modules nicht bündeln), source maps für dev; `nest-cli.json` `"webpack": false` vs. `build:webpack`-Flag konsistent machen.
+  - Akzeptanz: `build:webpack`产出 smaller/faster bundle; kein node_modules im Bundle.
+- [ ] **F3** `test-ip-detection.js` (Repo-Root, Linux-only, gitignored) → nach `scripts/` verschieben oder löschen.
+  - Akzeptanz: Root-Datei weg; falls behalten, in scripts/ + README-Notiz.
+- [ ] **F4** `config/*.bak`-Flur: Runtime-Backups von config.service dokumentieren + Rotation (max. 3 behalten, ältere löschen).
+  - Akzeptanz: nach 5 Syncs existieren ≤ 3 .bak-Dateien; Doku-Notiz.
+- [ ] **F5** TERMUX.md-Korrektur: Doku sagt `build:webpack` "may fail on Termux", smart-build wählt für Termux genau Webpack — Widerspruch auflösen (real getestetes Verhalten dokumentieren).
+  - Akzeptanz: Doku = Realität (smoke: build:termux auf Termux oder WSL/ARM).
+
+**Phase-F-Gate:** alle Build-Varianten laufen · `npm run build` deterministisch · Repo-Root clean.
+
+---
+
+## Phase G — Strategisch (nur mit explizitem Go)
+
+- [ ] **G1** Riesen-Services splitten (bootstrap-G1-Muster: Orchestrator + kohärente Sub-Services): Reihenfolge nach Größe/Risiko: `miner-manager.service.ts` (2626 Z.) → `actions.service.ts` (1738) → `hardware-info.util.ts` (1539) → `network-info.util.ts` (1404). Pro Split: eigener Batch + Volles Gate + Smoke.
+- [ ] **G2** NestJS 12 Evaluations-Spike (kein Upgrade mehr!): Decision-Doku — Jest braucht Node ≥24.9 (ESM), Webpack-Flags deprecated (→ Rspack), Lifecycle-Hook-Reihenfolge ändert sich (`app.module.ts` hängt an Module-Reorder: "Bootstrap before MinerManager"!). Ergebnis: Go/No-Go + Migrationsplan.
+- [ ] **G3** Frontend-Extraktion aus `index.html`-Monolith (optional, erst wenn G1/G2 entschieden sind).
+- [ ] **G4** Retry-Dedup in miner-utils (miner-summary/threads/pool: identische AbortController+Retry-Schleifen) → shared util (Muster: async-timeout.util).
+
+---
+
+## Deferred Log
+
+- _none yet_
+
+## Decisions Log
+
+- 2026-12-30: **Kein Rewrite in Blood** (pre-alpha v0.0.28, kein Android/Termux-Target, unauditierte Krypto/TLS — Maintainer selbst: "do not use in production"). RefurbMiner bleibt NestJS; Blood = Beobachtung/Experiment.
+
+## Last verified
+
+- 2026-12-30: Phase A complete (A1-A6). Gates: audit prod 0 crit/high, tsc+build+boot gruen. A7 = User-Action (Pin setzen).
