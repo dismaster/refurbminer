@@ -25,7 +25,7 @@ export enum MinerActionCommand {
   TORCH_ON = 'torch_on',
   TORCH_OFF = 'torch_off',
   STOP_MINING = 'stop_mining',
-  START_MINING = 'start_mining'
+  START_MINING = 'start_mining',
 }
 
 /**
@@ -35,5 +35,5 @@ export enum MinerActionStatus {
   PENDING = 'pending',
   IN_PROGRESS = 'in_progress',
   COMPLETED = 'completed',
-  FAILED = 'failed'
+  FAILED = 'failed',
 }

@@ -1,7 +1,10 @@
 import { exec, ExecOptionsWithStringEncoding } from 'child_process';
 import { promisify } from 'util';
 
-export type ExecOptionsString = Omit<ExecOptionsWithStringEncoding, 'encoding'> & {
+export type ExecOptionsString = Omit<
+  ExecOptionsWithStringEncoding,
+  'encoding'
+> & {
   encoding?: BufferEncoding;
   stdio?: any;
 };

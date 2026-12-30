@@ -4,10 +4,14 @@ import { promisify } from 'util';
 const execAsync = promisify(exec);
 
 export class BatteryInfoUtil {
-  private static batteryInfoCache: { data: any; timestamp: number } | null = null;
+  private static batteryInfoCache: { data: any; timestamp: number } | null =
+    null;
   private static readonly BATTERY_INFO_TTL = 30000; // 30 seconds
 
-  private static async execCommand(command: string, timeout?: number): Promise<string> {
+  private static async execCommand(
+    command: string,
+    timeout?: number,
+  ): Promise<string> {
     const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
     return stdout ?? '';
   }
@@ -47,17 +51,20 @@ export class BatteryInfoUtil {
   /** ✅ Get battery info on Windows via WMI (if available) */
   private static async getWindowsBatteryInfo() {
     try {
-      const result = (await this.execCommand(
-        'powershell -Command "Get-CimInstance -ClassName Win32_Battery | Select-Object -First 1 | ConvertTo-Json -Compress"',
-        5000,
-      )).trim();
+      const result = (
+        await this.execCommand(
+          'powershell -Command "Get-CimInstance -ClassName Win32_Battery | Select-Object -First 1 | ConvertTo-Json -Compress"',
+          5000,
+        )
+      ).trim();
 
       if (!result) {
         return this.getDefaultBatteryInfo();
       }
 
       const batteryData = JSON.parse(result);
-      const percentage = parseInt(batteryData.EstimatedChargeRemaining || '0', 10) || 0;
+      const percentage =
+        parseInt(batteryData.EstimatedChargeRemaining || '0', 10) || 0;
       const statusCode = parseInt(batteryData.BatteryStatus || '0', 10) || 0;
 
       const statusMap: Record<number, string> = {
@@ -75,7 +82,9 @@ export class BatteryInfoUtil {
       };
 
       const status = statusMap[statusCode] || 'UNKNOWN';
-      const plugged = [2, 3, 6, 7, 8, 9, 11].includes(statusCode) ? 'AC' : 'BATTERY';
+      const plugged = [2, 3, 6, 7, 8, 9, 11].includes(statusCode)
+        ? 'AC'
+        : 'BATTERY';
 
       return {
         health: 'GOOD',
@@ -133,15 +142,19 @@ export class BatteryInfoUtil {
 
     // Get battery current/voltage with su -c
     try {
-      const currentResult = (await this.execCommand(
-        `su -c "cat /sys/class/power_supply/battery/current_now" 2>/dev/null`,
-        2000,
-      )).trim();
+      const currentResult = (
+        await this.execCommand(
+          `su -c "cat /sys/class/power_supply/battery/current_now" 2>/dev/null`,
+          2000,
+        )
+      ).trim();
 
-      const voltageResult = (await this.execCommand(
-        `su -c "cat /sys/class/power_supply/battery/voltage_now" 2>/dev/null`,
-        2000,
-      )).trim();
+      const voltageResult = (
+        await this.execCommand(
+          `su -c "cat /sys/class/power_supply/battery/voltage_now" 2>/dev/null`,
+          2000,
+        )
+      ).trim();
 
       result.currentMicroAmps = Math.abs(parseInt(currentResult) || 0);
       result.voltageMicroVolts = parseInt(voltageResult) || 0;
@@ -158,10 +171,12 @@ export class BatteryInfoUtil {
 
     // Estimate mining power based on CPU frequency
     try {
-      const freqResult = (await this.execCommand(
-        `su -c "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null | head -8"`,
-        2000,
-      )).trim();
+      const freqResult = (
+        await this.execCommand(
+          `su -c "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null | head -8"`,
+          2000,
+        )
+      ).trim();
 
       if (freqResult) {
         const frequencies = freqResult
@@ -177,7 +192,8 @@ export class BatteryInfoUtil {
           // Scale based on actual frequency vs max (assume 2.4GHz max)
           const maxFreq = 2400000;
           const freqRatio = Math.min(avgFreq / maxFreq, 1);
-          result.estimatedMiningPowerWatts = frequencies.length * 0.5 * freqRatio;
+          result.estimatedMiningPowerWatts =
+            frequencies.length * 0.5 * freqRatio;
         }
       }
     } catch {
@@ -188,8 +204,13 @@ export class BatteryInfoUtil {
     if (result.estimatedMiningPowerWatts === 0) {
       // Try to detect device type and set appropriate estimate
       try {
-        const cpuInfo = (await this.execCommand('cat /proc/cpuinfo 2>/dev/null | head -20', 1000)).toLowerCase();
-        
+        const cpuInfo = (
+          await this.execCommand(
+            'cat /proc/cpuinfo 2>/dev/null | head -20',
+            1000,
+          )
+        ).toLowerCase();
+
         if (cpuInfo.includes('raspberry') || cpuInfo.includes('bcm')) {
           result.estimatedMiningPowerWatts = 15.0; // Raspberry Pi (your data: 6mhs at 15W)
         } else if (
@@ -212,11 +233,13 @@ export class BatteryInfoUtil {
   private static async getLinuxBatteryInfo() {
     try {
       const acpiOutput = await this.execCommand('acpi -b');
-      const match = acpiOutput.match(/Battery \d+: (\w+), (\d+)%.*?([-\d.]+)? ?°?C?/);
-      
+      const match = acpiOutput.match(
+        /Battery \d+: (\w+), (\d+)%.*?([-\d.]+)? ?°?C?/,
+      );
+
       if (match) {
         const powerData = await this.getEnhancedPowerData();
-        
+
         return {
           health: 'GOOD',
           percentage: parseInt(match[2]) || 0,
@@ -240,7 +263,9 @@ export class BatteryInfoUtil {
   /** ✅ Get battery info on Raspberry Pi */
   private static async getRaspberryBatteryInfo() {
     try {
-      const powerStatus = (await this.execCommand('vcgencmd get_throttled')).trim();
+      const powerStatus = (
+        await this.execCommand('vcgencmd get_throttled')
+      ).trim();
       const underVoltage = (parseInt(powerStatus, 16) & 0x1) !== 0;
 
       return {
@@ -264,14 +289,20 @@ export class BatteryInfoUtil {
   private static async getDefaultBatteryInfo() {
     // Get a reasonable power estimate based on system context
     let defaultPowerEstimate = 2.0; // Updated conservative fallback
-    
+
     try {
       // Try to get some system info for better estimate
-      const cpuInfo = (await this.execCommand('cat /proc/cpuinfo 2>/dev/null | head -10', 1000)).toLowerCase();
-      
+      const cpuInfo = (
+        await this.execCommand('cat /proc/cpuinfo 2>/dev/null | head -10', 1000)
+      ).toLowerCase();
+
       if (cpuInfo.includes('raspberry') || cpuInfo.includes('bcm')) {
         defaultPowerEstimate = 15.0; // Raspberry Pi (6mhs at 15W)
-      } else if (cpuInfo.includes('cortex-a') || cpuInfo.includes('snapdragon') || cpuInfo.includes('exynos')) {
+      } else if (
+        cpuInfo.includes('cortex-a') ||
+        cpuInfo.includes('snapdragon') ||
+        cpuInfo.includes('exynos')
+      ) {
         defaultPowerEstimate = 4.0; // Mobile/ARM devices (4mhs at 4W)
       } else if (cpuInfo.includes('intel') || cpuInfo.includes('amd')) {
         defaultPowerEstimate = 8.0; // x86/x64 systems (estimated higher)

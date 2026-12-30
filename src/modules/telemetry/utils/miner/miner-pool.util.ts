@@ -23,7 +23,11 @@ const execCommand = async (
 };
 
 export class MinerPoolUtil {
-  private static poolCache: { miner: string | null; data: any; timestamp: number } | null = null;
+  private static poolCache: {
+    miner: string | null;
+    data: any;
+    timestamp: number;
+  } | null = null;
   private static readonly POOL_CACHE_TTL = 15000; // 15 seconds
 
   /** ✅ Get miner pool details based on detected miner */
@@ -42,9 +46,10 @@ export class MinerPoolUtil {
       return this.getDefaultPoolInfo();
     }
 
-    const data = miner === 'ccminer'
-      ? await this.getCcminerPoolInfo()
-      : await this.getXmrigPoolInfo();
+    const data =
+      miner === 'ccminer'
+        ? await this.getCcminerPoolInfo()
+        : await this.getXmrigPoolInfo();
 
     this.poolCache = { miner, data, timestamp: Date.now() };
     return data;
@@ -93,56 +98,57 @@ export class MinerPoolUtil {
       // Instead of logging the error, handle it silently
       // Only log detailed errors in debug mode
       if (process.env.DEBUG === 'true') {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
         console.debug('CCMiner API not responsive:', errorMessage);
       }
-        // Return default pool info with zeros for statistics
+      // Return default pool info with zeros for statistics
       return {
-        name: 'RefurbMiner Verus Pool',  // Use default pool name
-        url: 'stratum+tcp://pool.refurbminer.de:3956',  // Use default URL
+        name: 'RefurbMiner Verus Pool', // Use default pool name
+        url: 'stratum+tcp://pool.refurbminer.de:3956', // Use default URL
         user: 'unknown',
         acceptedShares: 0,
         rejectedShares: 0,
         staleShares: 0,
         ping: 0,
         uptime: 0,
-        difficulty: 0
+        difficulty: 0,
       };
     }
-  }  
-  
-    /** ✅ Get XMRig pool info */
+  }
+
+  /** ✅ Get XMRig pool info */
   private static async getXmrigPoolInfo(): Promise<any> {
     const maxRetries = 3;
     const timeoutMs = 10000; // Increased to 10 seconds
-    
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         // Use dynamic endpoint discovery with multiple API attempts
-        const baseUrl = MinerApiConfigUtil.getXmrigApiUrl();
-        
+        const baseUrl = await MinerApiConfigUtil.getXmrigApiUrl();
+
         // Try the main endpoint with increased timeout
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-        
+
         const response = await fetch(`${baseUrl}/1/summary`, {
           headers: {
             'Content-Type': 'application/json',
           },
           signal: controller.signal,
         });
-        
+
         clearTimeout(timeoutId);
-        
+
         if (!response.ok) {
           if (attempt === maxRetries) {
             return this.getDefaultPoolInfo();
           }
           continue;
         }
-        
+
         const json = await response.json();
-        
+
         // Parse the actual API response structure based on your example
         const poolData = {
           name: json.connection?.pool || 'unknown',
@@ -162,54 +168,61 @@ export class MinerPoolUtil {
         };
 
         return poolData;
-        
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        const isTimeout = errorMessage.includes('timeout') || errorMessage.includes('aborted');
-        
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
+        const isTimeout =
+          errorMessage.includes('timeout') || errorMessage.includes('aborted');
+
         if (attempt < maxRetries) {
-          console.warn(`⚠️ XMRig API attempt ${attempt} failed: ${errorMessage} - retrying...`);
+          console.warn(
+            `⚠️ XMRig API attempt ${attempt} failed: ${errorMessage} - retrying...`,
+          );
           // Wait before retry (exponential backoff)
-          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+          await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
           continue;
         }
-        
-        console.error(`❌ XMRig pool info failed after ${maxRetries} attempts: ${errorMessage}`);
-        
+
+        console.error(
+          `❌ XMRig pool info failed after ${maxRetries} attempts: ${errorMessage}`,
+        );
+
         // Log additional debugging info for timeout errors
         if (isTimeout) {
-          console.error(`🕐 Timeout occurred - consider checking XMRig API responsiveness`);
+          console.error(
+            `🕐 Timeout occurred - consider checking XMRig API responsiveness`,
+          );
         }
-        
+
         return this.getDefaultPoolInfo();
       }
     }
-    
+
     return this.getDefaultPoolInfo();
   }
 
-/** ✅ Parse CCMiner output */
-private static parseCcminerOutput(output: string): any {
-  try {
-    const parsed: any = {};
-    const pairs = output.trim().split(';');
+  /** ✅ Parse CCMiner output */
+  private static parseCcminerOutput(output: string): any {
+    try {
+      const parsed: any = {};
+      const pairs = output.trim().split(';');
 
-    for (const pair of pairs) {
-      if (!pair.trim()) continue;
-      const [key, ...valueParts] = pair.trim().split('=');
-      if (key && valueParts.length) {
-        parsed[key.trim()] = valueParts.join('=').trim();
+      for (const pair of pairs) {
+        if (!pair.trim()) continue;
+        const [key, ...valueParts] = pair.trim().split('=');
+        if (key && valueParts.length) {
+          parsed[key.trim()] = valueParts.join('=').trim();
+        }
       }
+
+      return parsed;
+    } catch (error) {
+      console.error('CCMiner parse error:', error); // Debug log
+      return {};
     }
-
-    return parsed;
-  } catch (error) {
-    console.error('CCMiner parse error:', error); // Debug log
-    return {};
   }
-}
 
-  /** ✅ Default pool info fallback */  private static getDefaultPoolInfo(): any {
+  /** ✅ Default pool info fallback */ private static getDefaultPoolInfo(): any {
     return {
       name: 'unknown',
       url: 'unknown',
@@ -219,7 +232,7 @@ private static parseCcminerOutput(output: string): any {
       staleShares: 0,
       ping: 0,
       uptime: 0,
-      difficulty: 0
+      difficulty: 0,
     };
   }
 }

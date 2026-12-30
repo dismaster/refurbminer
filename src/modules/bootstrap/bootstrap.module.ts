@@ -19,7 +19,11 @@ import { ConfigModule } from '../config/config.module';
     FlightsheetModule,
     ConfigModule,
   ],
-  providers: [BootstrapService, SystemPreparationService, AdbOptimizationService],
+  providers: [
+    BootstrapService,
+    SystemPreparationService,
+    AdbOptimizationService,
+  ],
   controllers: [BootstrapController],
   exports: [BootstrapService],
 })

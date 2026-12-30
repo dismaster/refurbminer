@@ -41,8 +41,16 @@ export class MinerSoftwareService {
     private readonly configService: ConfigService,
   ) {}
 
-  private async execCommand(command: string, timeout?: number, maxBuffer: number = 10 * 1024 * 1024): Promise<string> {
-    const { stdout } = await this.execAsync(command, { encoding: 'utf8', timeout, maxBuffer });
+  private async execCommand(
+    command: string,
+    timeout?: number,
+    maxBuffer: number = 10 * 1024 * 1024,
+  ): Promise<string> {
+    const { stdout } = await this.execAsync(command, {
+      encoding: 'utf8',
+      timeout,
+      maxBuffer,
+    });
     return stdout ?? '';
   }
 
@@ -70,7 +78,7 @@ export class MinerSoftwareService {
    */
   async checkCPUCompatibility(): Promise<SystemCompatibility> {
     const osType = this.osDetectionService.detectOS();
-    
+
     let cpuFlags: string[] = [];
     let is64Bit = false;
     let hasAES = false;
@@ -92,11 +100,16 @@ export class MinerSoftwareService {
         }
       } else {
         hasRoot = process.getuid ? process.getuid() === 0 : false;
-      }      // Get CPU information
-      const cpuInfo = await this.execCommand('lscpu 2>/dev/null || cat /proc/cpuinfo');
+      } // Get CPU information
+      const cpuInfo = await this.execCommand(
+        'lscpu 2>/dev/null || cat /proc/cpuinfo',
+      );
 
       // Check for 64-bit support
-      is64Bit = cpuInfo.includes('64-bit') || cpuInfo.includes('x86_64') || cpuInfo.includes('aarch64');
+      is64Bit =
+        cpuInfo.includes('64-bit') ||
+        cpuInfo.includes('x86_64') ||
+        cpuInfo.includes('aarch64');
 
       // Extract CPU flags - multiple methods like in your installer
       if (cpuInfo.includes('Flags:')) {
@@ -118,17 +131,17 @@ export class MinerSoftwareService {
       }
 
       // Check for essential features
-      hasAES = cpuFlags.some(flag => flag.toLowerCase().includes('aes'));
-      hasPMULL = cpuFlags.some(flag => 
-        flag.toLowerCase().includes('pmull') || 
-        flag.toLowerCase().includes('pclmul')
+      hasAES = cpuFlags.some((flag) => flag.toLowerCase().includes('aes'));
+      hasPMULL = cpuFlags.some(
+        (flag) =>
+          flag.toLowerCase().includes('pmull') ||
+          flag.toLowerCase().includes('pclmul'),
       );
-
     } catch (error) {
       this.loggingService.log(
         `Error checking CPU compatibility: ${error.message}`,
         'ERROR',
-        'miner-software'
+        'miner-software',
       );
     }
 
@@ -148,9 +161,12 @@ export class MinerSoftwareService {
    * Get miner information
    */
   async getMinerInfo(minerName: string): Promise<MinerInfo> {
-    const minerPath = path.join(this.appsDir, minerName, this.getMinerExecutableName(minerName));
-    const configPath = path.join(this.appsDir, minerName, 'config.json');
-    
+    const minerPath = path.join(
+      this.appsDir,
+      minerName,
+      this.getMinerExecutableName(minerName),
+    );
+
     let version = 'unknown';
     let exists = false;
     let executable = false;
@@ -158,7 +174,7 @@ export class MinerSoftwareService {
 
     try {
       exists = await this.fileExists(minerPath);
-      
+
       if (exists) {
         // Check if executable
         executable = await this.isExecutable(minerPath);
@@ -169,12 +185,16 @@ export class MinerSoftwareService {
             `${minerPath} --version 2>/dev/null || ${minerPath} --help 2>/dev/null`,
             5000,
           );
-          
+
           if (minerName === 'ccminer') {
-            const versionMatch = versionOutput.match(/ccminer\s+(\d+\.\d+\.\d+)/i);
+            const versionMatch = versionOutput.match(
+              /ccminer\s+(\d+\.\d+\.\d+)/i,
+            );
             version = versionMatch ? versionMatch[1] : 'unknown';
           } else if (minerName === 'xmrig') {
-            const versionMatch = versionOutput.match(/XMRig\s+(\d+\.\d+\.\d+)/i);
+            const versionMatch = versionOutput.match(
+              /XMRig\s+(\d+\.\d+\.\d+)/i,
+            );
             version = versionMatch ? versionMatch[1] : 'unknown';
           }
 
@@ -183,7 +203,7 @@ export class MinerSoftwareService {
           this.loggingService.log(
             `Failed to get version for ${minerName}: ${error.message}`,
             'WARN',
-            'miner-software'
+            'miner-software',
           );
         }
       }
@@ -191,7 +211,7 @@ export class MinerSoftwareService {
       this.loggingService.log(
         `Error getting miner info for ${minerName}: ${error.message}`,
         'ERROR',
-        'miner-software'
+        'miner-software',
       );
     }
 
@@ -211,7 +231,7 @@ export class MinerSoftwareService {
   async validateMiner(minerName: string): Promise<MinerValidationResult> {
     const issues: string[] = [];
     const recommendations: string[] = [];
-    
+
     if (!this.supportedMiners.includes(minerName)) {
       issues.push(`Unsupported miner: ${minerName}`);
       return { valid: false, issues, recommendations };
@@ -230,11 +250,15 @@ export class MinerSoftwareService {
     }
 
     if (!compatibility.hasAES) {
-      issues.push('CPU does not support AES instructions (required for mining)');
+      issues.push(
+        'CPU does not support AES instructions (required for mining)',
+      );
     }
 
     if (!compatibility.hasPMULL && minerName === 'ccminer') {
-      recommendations.push('CPU does not support PMULL/PCLMUL instructions (may impact performance)');
+      recommendations.push(
+        'CPU does not support PMULL/PCLMUL instructions (may impact performance)',
+      );
     }
 
     // Check miner binary
@@ -245,7 +269,9 @@ export class MinerSoftwareService {
       if (!minerInfo.executable) {
         issues.push(`Miner binary is not executable`);
         if (process.platform !== 'win32') {
-          recommendations.push(`Set executable permissions: chmod +x ${minerInfo.path}`);
+          recommendations.push(
+            `Set executable permissions: chmod +x ${minerInfo.path}`,
+          );
         }
       }
 
@@ -265,20 +291,25 @@ export class MinerSoftwareService {
   /**
    * Get download information based on your installer logic
    */
-  getDownloadInfo(minerName: string, compatibility: SystemCompatibility): DownloadInfo | null {
+  getDownloadInfo(
+    minerName: string,
+    compatibility: SystemCompatibility,
+  ): DownloadInfo | null {
     if (minerName === 'ccminer') {
       return this.getCcminerDownloadInfo(compatibility);
     } else if (minerName === 'xmrig') {
       return this.getXmrigDownloadInfo(compatibility);
     }
-    
+
     return null;
   }
 
   /**
    * Get ccminer download info based on OS and architecture (from your installer)
    */
-  private getCcminerDownloadInfo(compatibility: SystemCompatibility): DownloadInfo | null {
+  private getCcminerDownloadInfo(
+    compatibility: SystemCompatibility,
+  ): DownloadInfo | null {
     const { os, architecture, isTermux } = compatibility;
 
     if (process.platform === 'win32') {
@@ -332,7 +363,9 @@ export class MinerSoftwareService {
   /**
    * Get xmrig download info (basic implementation for now)
    */
-  private getXmrigDownloadInfo(compatibility: SystemCompatibility): DownloadInfo | null {
+  private getXmrigDownloadInfo(
+    compatibility: SystemCompatibility,
+  ): DownloadInfo | null {
     const { os, architecture } = compatibility;
 
     if (process.platform === 'win32') {
@@ -352,14 +385,16 @@ export class MinerSoftwareService {
           url: 'https://github.com/xmrig/xmrig/releases/download/v6.22.3/xmrig-6.22.3-linux-static-arm64.tar.gz',
           filename: 'xmrig-6.22.3-linux-static-arm64.tar.gz',
           needsExtraction: true,
-          extractCommand: 'tar -xzf xmrig-6.22.3-linux-static-arm64.tar.gz --strip-components=1',
+          extractCommand:
+            'tar -xzf xmrig-6.22.3-linux-static-arm64.tar.gz --strip-components=1',
         };
       } else if (architecture === 'x64' || architecture === 'x86_64') {
         return {
           url: 'https://github.com/xmrig/xmrig/releases/download/v6.22.3/xmrig-6.22.3-linux-static-x64.tar.gz',
           filename: 'xmrig-6.22.3-linux-static-x64.tar.gz',
           needsExtraction: true,
-          extractCommand: 'tar -xzf xmrig-6.22.3-linux-static-x64.tar.gz --strip-components=1',
+          extractCommand:
+            'tar -xzf xmrig-6.22.3-linux-static-x64.tar.gz --strip-components=1',
         };
       }
     }
@@ -370,8 +405,13 @@ export class MinerSoftwareService {
   /**
    * Get all available miners status
    */
-  async getAllMinersStatus(): Promise<Record<string, MinerInfo & { validation: MinerValidationResult }>> {
-    const result: Record<string, MinerInfo & { validation: MinerValidationResult }> = {};
+  async getAllMinersStatus(): Promise<
+    Record<string, MinerInfo & { validation: MinerValidationResult }>
+  > {
+    const result: Record<
+      string,
+      MinerInfo & { validation: MinerValidationResult }
+    > = {};
 
     for (const minerName of this.supportedMiners) {
       const info = await this.getMinerInfo(minerName);
@@ -380,7 +420,7 @@ export class MinerSoftwareService {
         10000,
         `Miner validation timeout for ${minerName} after 10 seconds`,
       );
-      
+
       result[minerName] = {
         ...info,
         validation,
@@ -402,8 +442,12 @@ export class MinerSoftwareService {
    */
   async setExecutablePermissions(minerName: string): Promise<boolean> {
     try {
-      const minerPath = path.join(this.appsDir, minerName, this.getMinerExecutableName(minerName));
-      
+      const minerPath = path.join(
+        this.appsDir,
+        minerName,
+        this.getMinerExecutableName(minerName),
+      );
+
       if (await this.fileExists(minerPath)) {
         if (process.platform !== 'win32') {
           await this.execCommand(`chmod +x ${minerPath}`);
@@ -411,17 +455,17 @@ export class MinerSoftwareService {
         this.loggingService.log(
           `Set executable permissions for ${minerName}`,
           'INFO',
-          'miner-software'
+          'miner-software',
         );
         return true;
       }
-      
+
       return false;
     } catch (error) {
       this.loggingService.log(
         `Failed to set executable permissions for ${minerName}: ${error.message}`,
         'ERROR',
-        'miner-software'
+        'miner-software',
       );
       return false;
     }
@@ -430,10 +474,14 @@ export class MinerSoftwareService {
   /**
    * Select optimal ccminer branch based on CPU architecture (from your installer logic)
    */
-  async selectCcminerBranch(compatibility: SystemCompatibility): Promise<string> {
+  async selectCcminerBranch(
+    compatibility: SystemCompatibility,
+  ): Promise<string> {
     try {
       // Get detailed CPU information
-      const cpuInfo = await this.execCommand('lscpu 2>/dev/null || cat /proc/cpuinfo');
+      const cpuInfo = await this.execCommand(
+        'lscpu 2>/dev/null || cat /proc/cpuinfo',
+      );
 
       // Extract CPU model and architecture
       let cpuModel = '';
@@ -460,7 +508,7 @@ export class MinerSoftwareService {
       this.loggingService.log(
         `CPU model: ${cpuModel}, Architecture: ${cpuArch}`,
         'INFO',
-        'miner-software'
+        'miner-software',
       );
 
       let ccBranch = 'generic';
@@ -469,26 +517,50 @@ export class MinerSoftwareService {
       if (cpuModel.includes('exynos-m3')) {
         if (cpuModel.includes('A55')) {
           ccBranch = 'em3-a55';
-          this.loggingService.log('Detected Exynos M3 with Cortex-A55', 'INFO', 'miner-software');
+          this.loggingService.log(
+            'Detected Exynos M3 with Cortex-A55',
+            'INFO',
+            'miner-software',
+          );
         } else {
           ccBranch = 'em3';
-          this.loggingService.log('Detected Exynos M3', 'INFO', 'miner-software');
+          this.loggingService.log(
+            'Detected Exynos M3',
+            'INFO',
+            'miner-software',
+          );
         }
       } else if (cpuModel.includes('exynos-m4')) {
         if (cpuModel.includes('A75') && cpuModel.includes('A55')) {
           ccBranch = 'em4-a75-a55';
-          this.loggingService.log('Detected Exynos M4 with Cortex-A75 and A55', 'INFO', 'miner-software');
+          this.loggingService.log(
+            'Detected Exynos M4 with Cortex-A75 and A55',
+            'INFO',
+            'miner-software',
+          );
         } else {
           ccBranch = 'em4';
-          this.loggingService.log('Detected Exynos M4', 'INFO', 'miner-software');
+          this.loggingService.log(
+            'Detected Exynos M4',
+            'INFO',
+            'miner-software',
+          );
         }
       } else if (cpuModel.includes('exynos-m5')) {
         if (cpuModel.includes('A76') && cpuModel.includes('A55')) {
           ccBranch = 'em5-a76-a55';
-          this.loggingService.log('Detected Exynos M5 with Cortex-A76 and A55', 'INFO', 'miner-software');
+          this.loggingService.log(
+            'Detected Exynos M5 with Cortex-A76 and A55',
+            'INFO',
+            'miner-software',
+          );
         } else {
           ccBranch = 'em5';
-          this.loggingService.log('Detected Exynos M5', 'INFO', 'miner-software');
+          this.loggingService.log(
+            'Detected Exynos M5',
+            'INFO',
+            'miner-software',
+          );
         }
       }
       // Prioritize combined CPU configurations first, then fallback to single core types
@@ -502,7 +574,11 @@ export class MinerSoftwareService {
         ccBranch = 'a73-a53';
       } else if (cpuModel.includes('A57') && cpuModel.includes('A53')) {
         ccBranch = 'a57-a53';
-      } else if (cpuModel.includes('X1') && cpuModel.includes('A78') && cpuModel.includes('A55')) {
+      } else if (
+        cpuModel.includes('X1') &&
+        cpuModel.includes('A78') &&
+        cpuModel.includes('A55')
+      ) {
         ccBranch = 'x1-a78-a55';
       }
       // Single-core architectures if no combinations match
@@ -534,7 +610,7 @@ export class MinerSoftwareService {
       // Check architecture as a fallback if model name doesn't have ARM core info
       else if (cpuArch === 'aarch64' || cpuArch === 'arm64') {
         // Determine a reasonable fallback for ARM64 architectures
-        if (cpuInfo.includes('bcm') || await this.isRaspberryPi()) {
+        if (cpuInfo.includes('bcm') || (await this.isRaspberryPi())) {
           ccBranch = 'a72-a53'; // Common for Raspberry Pi 4 and similar
         } else {
           ccBranch = 'a55'; // Most common newer ARM core
@@ -549,16 +625,15 @@ export class MinerSoftwareService {
       this.loggingService.log(
         `Selected ccminer branch: ${ccBranch}`,
         'INFO',
-        'miner-software'
+        'miner-software',
       );
 
       return ccBranch;
-
     } catch (error) {
       this.loggingService.log(
         `Error selecting ccminer branch: ${error.message}`,
         'ERROR',
-        'miner-software'
+        'miner-software',
       );
       return 'generic';
     }
@@ -587,7 +662,10 @@ export class MinerSoftwareService {
    * Takes several minutes; re-running it updates and rebuilds in place.
    */
   private async buildPercoreCcminerTermux(): Promise<boolean> {
-    const installScript = path.join(process.env.HOME || '~', 'termux-install.sh');
+    const installScript = path.join(
+      process.env.HOME || '~',
+      'termux-install.sh',
+    );
 
     try {
       this.loggingService.log(
@@ -609,7 +687,10 @@ export class MinerSoftwareService {
       // Generous timeout: package update + full clang build on a phone.
       await this.execCommand(`bash "${installScript}"`, 1500000);
 
-      const builtBinary = path.join(MinerSoftwareService.PERCORE_REPO_DIR, 'ccminer-verus');
+      const builtBinary = path.join(
+        MinerSoftwareService.PERCORE_REPO_DIR,
+        'ccminer-verus',
+      );
       if (!(await this.fileExists(builtBinary))) {
         this.loggingService.log(
           'Build finished but ccminer-verus binary not found in ~/ccminer',
@@ -639,7 +720,10 @@ export class MinerSoftwareService {
    * Download a pre-compiled ccminer from Darktron/pre-compiled (per-CPU branch).
    * Used for non-Termux Linux systems and as Termux fallback.
    */
-  private async downloadDarktronCcminer(ccBranch: string, ccminerPath: string): Promise<void> {
+  private async downloadDarktronCcminer(
+    ccBranch: string,
+    ccminerPath: string,
+  ): Promise<void> {
     const branchUrl = `https://raw.githubusercontent.com/Darktron/pre-compiled/${ccBranch}/ccminer`;
 
     try {
@@ -678,14 +762,19 @@ export class MinerSoftwareService {
   /**
    * Verify ccminer branch availability and download
    */
-  async downloadOptimalCcminer(compatibility: SystemCompatibility): Promise<boolean> {
+  async downloadOptimalCcminer(
+    compatibility: SystemCompatibility,
+  ): Promise<boolean> {
     const ccBranch = await withTimeout(
       this.selectCcminerBranch(compatibility),
       10000,
       'CCMiner branch selection timeout after 10 seconds',
     );
     const ccminerDir = path.join(this.appsDir, 'ccminer');
-    const ccminerPath = path.join(ccminerDir, this.getMinerExecutableName('ccminer'));
+    const ccminerPath = path.join(
+      ccminerDir,
+      this.getMinerExecutableName('ccminer'),
+    );
     const configPath = path.join(ccminerDir, 'config.json');
 
     try {
@@ -775,27 +864,28 @@ export class MinerSoftwareService {
 
       // Download default config if it doesn't exist
       if (!(await this.fileExists(configPath))) {
-        const configUrl = 'https://raw.githubusercontent.com/dismaster/RG3DUI/main/config.json';
-        const configDownloadCommand = process.platform === 'win32'
-          ? `powershell -Command "Invoke-WebRequest -Uri '${configUrl}' -OutFile '${configPath}'"`
-          : `wget -q -O "${configPath}" "${configUrl}"`;
-        
+        const configUrl =
+          'https://raw.githubusercontent.com/dismaster/RG3DUI/main/config.json';
+        const configDownloadCommand =
+          process.platform === 'win32'
+            ? `powershell -Command "Invoke-WebRequest -Uri '${configUrl}' -OutFile '${configPath}'"`
+            : `wget -q -O "${configPath}" "${configUrl}"`;
+
         await this.execCommand(configDownloadCommand, 60000);
       }
 
       this.loggingService.log(
         'Successfully installed optimal ccminer for this system',
         'INFO',
-        'miner-software'
+        'miner-software',
       );
 
       return true;
-
     } catch (error) {
       this.loggingService.log(
         `Failed to download ccminer: ${error.message}`,
         'ERROR',
-        'miner-software'
+        'miner-software',
       );
       return false;
     }
@@ -804,7 +894,9 @@ export class MinerSoftwareService {
   /**
    * Download and install XMRig binary for Windows
    */
-  async downloadXmrigBinary(compatibility: SystemCompatibility): Promise<boolean> {
+  async downloadXmrigBinary(
+    compatibility: SystemCompatibility,
+  ): Promise<boolean> {
     if (process.platform !== 'win32') {
       return false;
     }
@@ -854,33 +946,39 @@ export class MinerSoftwareService {
   /**
    * Compile and install XMRig for Linux/Termux systems
    */
-  async compileAndInstallXmrig(compatibility: SystemCompatibility): Promise<boolean> {
+  async compileAndInstallXmrig(
+    compatibility: SystemCompatibility,
+  ): Promise<boolean> {
     if (compatibility.os !== 'linux' && !compatibility.isTermux) {
       this.loggingService.log(
         'XMRig compilation is currently only supported on Linux and Termux environments',
         'WARN',
-        'miner-software'
+        'miner-software',
       );
       return false;
     }
 
     const xmrigDir = path.join(this.appsDir, 'xmrig');
     const xmrigPath = path.join(xmrigDir, this.getMinerExecutableName('xmrig'));
-    
+
     // Early check: if binary already exists and is executable, skip compilation
     if (await this.fileExists(xmrigPath)) {
       try {
         const stats = await fs.promises.stat(xmrigPath);
-        if (stats.isFile() && (stats.mode & 0o111)) {
+        if (stats.isFile() && stats.mode & 0o111) {
           this.loggingService.log(
             `✅ XMRig binary already exists at ${xmrigPath}, skipping compilation`,
             'INFO',
-            'miner-software'
+            'miner-software',
           );
           return true;
         }
       } catch (e) {
-        this.loggingService.log(`Existing binary check failed: ${e.message}`, 'WARN', 'miner-software');
+        this.loggingService.log(
+          `Existing binary check failed: ${e.message}`,
+          'WARN',
+          'miner-software',
+        );
       }
     }
 
@@ -895,13 +993,17 @@ export class MinerSoftwareService {
       this.loggingService.log(
         `Starting XMRig compilation process for ${environmentType}...`,
         'INFO',
-        'miner-software'
+        'miner-software',
       );
 
       // Step 1: Install cmake and dependencies based on environment
       if (compatibility.isTermux) {
         // Termux environment
-        this.loggingService.log('Installing cmake and dependencies for Termux...', 'INFO', 'miner-software');
+        this.loggingService.log(
+          'Installing cmake and dependencies for Termux...',
+          'INFO',
+          'miner-software',
+        );
         await this.execCommand('pkg install cmake -y', 300000);
         await this.execCommand('pkg install make -y', 300000);
         await this.execCommand('pkg install clang -y', 300000);
@@ -910,38 +1012,59 @@ export class MinerSoftwareService {
         // Regular Linux environment - use apt-based installation
         const isRoot = process.getuid ? process.getuid() === 0 : false;
         const cmdPrefix = isRoot ? '' : 'sudo ';
-        
+
         this.loggingService.log(
           `Installing cmake and dependencies for Linux... (Running as ${isRoot ? 'root' : 'user'})`,
           'INFO',
-          'miner-software'
+          'miner-software',
         );
-        
+
         // Update package index
         await this.execCommand(`${cmdPrefix}apt update`, 300000);
-        
+
         // Install build dependencies
-        await this.execCommand(`${cmdPrefix}apt install -y cmake build-essential git`, 300000);
-        await this.execCommand(`${cmdPrefix}apt install -y libuv1-dev libssl-dev libhwloc-dev`, 300000);
-      }// Step 2: Clone the repository
+        await this.execCommand(
+          `${cmdPrefix}apt install -y cmake build-essential git`,
+          300000,
+        );
+        await this.execCommand(
+          `${cmdPrefix}apt install -y libuv1-dev libssl-dev libhwloc-dev`,
+          300000,
+        );
+      } // Step 2: Clone the repository
       const gitRepoUrl = 'https://github.com/dismaster/xmrig';
-      this.loggingService.log(`Cloning XMRig repository from: ${gitRepoUrl}`, 'INFO', 'miner-software');
-      
+      this.loggingService.log(
+        `Cloning XMRig repository from: ${gitRepoUrl}`,
+        'INFO',
+        'miner-software',
+      );
+
       // Remove existing directory if it exists
       if (await this.fileExists(buildDir)) {
         await this.execCommand(`rm -rf "${buildDir}"`, 30000);
       }
-      
-      await this.execCommand(`cd "${homeDir}" && git clone ${gitRepoUrl}`, 300000);
+
+      await this.execCommand(
+        `cd "${homeDir}" && git clone ${gitRepoUrl}`,
+        300000,
+      );
 
       // Step 3: Create build directory
-      this.loggingService.log('Creating build directory...', 'INFO', 'miner-software');
+      this.loggingService.log(
+        'Creating build directory...',
+        'INFO',
+        'miner-software',
+      );
       const buildPath = path.join(buildDir, 'build');
       await this.execCommand(`mkdir -p "${buildPath}"`);
 
       // Step 4: Configure with cmake (different options for different environments)
-      this.loggingService.log('Configuring XMRig with cmake...', 'INFO', 'miner-software');
-      
+      this.loggingService.log(
+        'Configuring XMRig with cmake...',
+        'INFO',
+        'miner-software',
+      );
+
       let cmakeOptions = '';
       if (compatibility.isTermux) {
         // Termux-specific cmake configuration - simplified to create standard xmrig binary
@@ -950,88 +1073,136 @@ export class MinerSoftwareService {
         // Linux-specific cmake configuration
         cmakeOptions = '';
       }
-      
-      await this.execCommand(`cd "${buildPath}" && cmake ${cmakeOptions} ..`, 300000);
+
+      await this.execCommand(
+        `cd "${buildPath}" && cmake ${cmakeOptions} ..`,
+        300000,
+      );
       // Step 5: Compile with make
-      this.loggingService.log('Compiling XMRig (this may take several minutes)...', 'INFO', 'miner-software');
-      
+      this.loggingService.log(
+        'Compiling XMRig (this may take several minutes)...',
+        'INFO',
+        'miner-software',
+      );
+
       // Get CPU count with multiple detection methods for better accuracy
       let cpuCount = 1; // Default fallback
       try {
         // Method 1: Try nproc first
         const nprocResult = (await this.execCommand('nproc')).trim();
         cpuCount = parseInt(nprocResult) || 1;
-        this.loggingService.log(`nproc detected: ${cpuCount} CPUs`, 'DEBUG', 'miner-software');
-        
+        this.loggingService.log(
+          `nproc detected: ${cpuCount} CPUs`,
+          'DEBUG',
+          'miner-software',
+        );
+
         // Method 2: Cross-check with /proc/cpuinfo for validation
         try {
           const cpuInfoContent = await this.execCommand('cat /proc/cpuinfo');
           const processorMatches = cpuInfoContent.match(/^processor\s*:/gm);
-          const procInfoCpuCount = processorMatches ? processorMatches.length : 0;
-          
-          this.loggingService.log(`/proc/cpuinfo detected: ${procInfoCpuCount} CPUs`, 'DEBUG', 'miner-software');
-          
+          const procInfoCpuCount = processorMatches
+            ? processorMatches.length
+            : 0;
+
+          this.loggingService.log(
+            `/proc/cpuinfo detected: ${procInfoCpuCount} CPUs`,
+            'DEBUG',
+            'miner-software',
+          );
+
           // Use the higher count if there's a discrepancy (common on big.LITTLE architectures)
           if (procInfoCpuCount > cpuCount) {
             this.loggingService.log(
-              `Using /proc/cpuinfo count (${procInfoCpuCount}) as it's higher than nproc (${cpuCount})`, 
-              'INFO', 
-              'miner-software'
+              `Using /proc/cpuinfo count (${procInfoCpuCount}) as it's higher than nproc (${cpuCount})`,
+              'INFO',
+              'miner-software',
             );
             cpuCount = procInfoCpuCount;
           }
         } catch (procError) {
-          this.loggingService.log(`Failed to read /proc/cpuinfo: ${procError.message}`, 'WARN', 'miner-software');
+          this.loggingService.log(
+            `Failed to read /proc/cpuinfo: ${procError.message}`,
+            'WARN',
+            'miner-software',
+          );
         }
-        
+
         // Method 3: Try lscpu as another validation method
         try {
-          const lscpuResult = (await this.execCommand('lscpu | grep "^CPU(s):" | awk \'{print $2}\'' )).trim();
+          const lscpuResult = (
+            await this.execCommand(
+              'lscpu | grep "^CPU(s):" | awk \'{print $2}\'',
+            )
+          ).trim();
           const lscpuCpuCount = parseInt(lscpuResult) || 0;
-          
+
           if (lscpuCpuCount > 0) {
-            this.loggingService.log(`lscpu detected: ${lscpuCpuCount} CPUs`, 'DEBUG', 'miner-software');
-            
+            this.loggingService.log(
+              `lscpu detected: ${lscpuCpuCount} CPUs`,
+              'DEBUG',
+              'miner-software',
+            );
+
             // Use the highest count for maximum utilization
             if (lscpuCpuCount > cpuCount) {
               this.loggingService.log(
-                `Using lscpu count (${lscpuCpuCount}) as it's higher than previous detection (${cpuCount})`, 
-                'INFO', 
-                'miner-software'
+                `Using lscpu count (${lscpuCpuCount}) as it's higher than previous detection (${cpuCount})`,
+                'INFO',
+                'miner-software',
               );
               cpuCount = lscpuCpuCount;
             }
           }
         } catch (lscpuError) {
-          this.loggingService.log(`Failed to run lscpu: ${lscpuError.message}`, 'WARN', 'miner-software');
+          this.loggingService.log(
+            `Failed to run lscpu: ${lscpuError.message}`,
+            'WARN',
+            'miner-software',
+          );
         }
-        
+
         // Ensure reasonable bounds (1-32 cores)
         if (cpuCount < 1 || cpuCount > 32) {
-          this.loggingService.log(`Detected CPU count ${cpuCount} seems unreasonable, using 4 as fallback`, 'WARN', 'miner-software');
+          this.loggingService.log(
+            `Detected CPU count ${cpuCount} seems unreasonable, using 4 as fallback`,
+            'WARN',
+            'miner-software',
+          );
           cpuCount = 4;
         }
-        
       } catch (error) {
-        this.loggingService.log(`Failed to detect CPU count: ${error.message}, using fallback of 4`, 'WARN', 'miner-software');
+        this.loggingService.log(
+          `Failed to detect CPU count: ${error.message}, using fallback of 4`,
+          'WARN',
+          'miner-software',
+        );
         cpuCount = 4;
       }
-      
-      this.loggingService.log(`Final CPU count for compilation: ${cpuCount}`, 'INFO', 'miner-software');
-      
+
+      this.loggingService.log(
+        `Final CPU count for compilation: ${cpuCount}`,
+        'INFO',
+        'miner-software',
+      );
+
       await this.execCommand(`cd "${buildPath}" && make -j${cpuCount}`, 900000);
       // Step 6: Find and copy the compiled binary with fallback paths
-      this.loggingService.log('Locating compiled XMRig binary...', 'INFO', 'miner-software');
-      
+      this.loggingService.log(
+        'Locating compiled XMRig binary...',
+        'INFO',
+        'miner-software',
+      );
+
       // Multiple possible locations for the compiled binary
       const possibleBinaryPaths = [
         path.join(buildDir, 'build', 'xmrig'), // Most common actual location (xmrig/build/xmrig)
-        path.join(buildPath, 'xmrig'),        // Standard build location (build/xmrig)
-        path.join(buildDir, 'xmrig'),         // Alternative build location (xmrig/xmrig)
-        path.join(buildDir, 'bin', 'xmrig'),  // Some builds put binary in bin/ (xmrig/bin/xmrig)
+        path.join(buildPath, 'xmrig'), // Standard build location (build/xmrig)
+        path.join(buildDir, 'xmrig'), // Alternative build location (xmrig/xmrig)
+        path.join(buildDir, 'bin', 'xmrig'), // Some builds put binary in bin/ (xmrig/bin/xmrig)
         path.join(buildDir, 'build', 'bin', 'xmrig'), // Another common location (xmrig/build/bin/xmrig)
       ];
-      
+
       let compiledXmrigPath: string | null = null;
       for (const possiblePath of possibleBinaryPaths) {
         if (await this.fileExists(possiblePath)) {
@@ -1039,14 +1210,18 @@ export class MinerSoftwareService {
           this.loggingService.log(
             `Found compiled XMRig binary at: ${possiblePath}`,
             'INFO',
-            'miner-software'
+            'miner-software',
           );
           break;
         }
       }
-        if (!compiledXmrigPath) {
+      if (!compiledXmrigPath) {
         // Enhanced debugging: Log all checked paths and their status
-        this.loggingService.log('Detailed binary search debugging:', 'WARN', 'miner-software');
+        this.loggingService.log(
+          'Detailed binary search debugging:',
+          'WARN',
+          'miner-software',
+        );
         for (const [index, path] of possibleBinaryPaths.entries()) {
           const exists = await this.fileExists(path);
           let details = `Path ${index + 1}: ${path} - ${exists ? 'EXISTS' : 'NOT FOUND'}`;
@@ -1063,99 +1238,161 @@ export class MinerSoftwareService {
 
         // Log directory contents for debugging
         try {
-          const buildContents = (await this.execCommand(`find "${buildDir}" -name "xmrig" -type f 2>/dev/null || true`)).trim();
+          const buildContents = (
+            await this.execCommand(
+              `find "${buildDir}" -name "xmrig" -type f 2>/dev/null || true`,
+            )
+          ).trim();
           this.loggingService.log(
             `Find command results: ${buildContents || 'No xmrig binary found'}`,
             'WARN',
-            'miner-software'
+            'miner-software',
           );
-          
+
           // If find found files, let's check why our paths didn't work
           if (buildContents) {
-            const foundPaths = buildContents.split('\n').filter(p => p.trim());
-            this.loggingService.log(`Found ${foundPaths.length} potential binaries:`, 'WARN', 'miner-software');
+            const foundPaths = buildContents
+              .split('\n')
+              .filter((p) => p.trim());
+            this.loggingService.log(
+              `Found ${foundPaths.length} potential binaries:`,
+              'WARN',
+              'miner-software',
+            );
             foundPaths.forEach((foundPath, index) => {
-              this.loggingService.log(`  Found ${index + 1}: ${foundPath}`, 'WARN', 'miner-software');
+              this.loggingService.log(
+                `  Found ${index + 1}: ${foundPath}`,
+                'WARN',
+                'miner-software',
+              );
               // Check if this path was in our search list
               const wasChecked = possibleBinaryPaths.includes(foundPath);
-              this.loggingService.log(`    Was this path checked? ${wasChecked}`, 'WARN', 'miner-software');
+              this.loggingService.log(
+                `    Was this path checked? ${wasChecked}`,
+                'WARN',
+                'miner-software',
+              );
             });
           }
-          
+
           // Also list the entire build directory structure for debugging
-          const buildStructure = (await this.execCommand(`find "${buildDir}" -type f | head -20`)).trim();
-          this.loggingService.log(`Build directory structure (first 20 files): ${buildStructure}`, 'WARN', 'miner-software');
-          
+          const buildStructure = (
+            await this.execCommand(`find "${buildDir}" -type f | head -20`)
+          ).trim();
+          this.loggingService.log(
+            `Build directory structure (first 20 files): ${buildStructure}`,
+            'WARN',
+            'miner-software',
+          );
         } catch (error) {
-          this.loggingService.log(`Could not search for binary: ${error.message}`, 'WARN', 'miner-software');
+          this.loggingService.log(
+            `Could not search for binary: ${error.message}`,
+            'WARN',
+            'miner-software',
+          );
         }
-        throw new Error(`Compiled XMRig binary not found in any expected location: ${possibleBinaryPaths.join(', ')}`);
-      }      this.loggingService.log('Copying compiled XMRig binary...', 'INFO', 'miner-software');
-      this.loggingService.log(`  Source: ${compiledXmrigPath}`, 'INFO', 'miner-software');
-      this.loggingService.log(`  Destination: ${xmrigPath}`, 'INFO', 'miner-software');
-      
+        throw new Error(
+          `Compiled XMRig binary not found in any expected location: ${possibleBinaryPaths.join(', ')}`,
+        );
+      }
+      this.loggingService.log(
+        'Copying compiled XMRig binary...',
+        'INFO',
+        'miner-software',
+      );
+      this.loggingService.log(
+        `  Source: ${compiledXmrigPath}`,
+        'INFO',
+        'miner-software',
+      );
+      this.loggingService.log(
+        `  Destination: ${xmrigPath}`,
+        'INFO',
+        'miner-software',
+      );
+
       // Verify source exists before copying
       if (!(await this.fileExists(compiledXmrigPath))) {
         throw new Error(`Source binary not found at ${compiledXmrigPath}`);
       }
-      
+
       // Ensure destination directory exists
       const xmrigDirCheck = path.dirname(xmrigPath);
       if (!(await this.fileExists(xmrigDirCheck))) {
-        this.loggingService.log(`  Creating destination directory: ${xmrigDirCheck}`, 'INFO', 'miner-software');
+        this.loggingService.log(
+          `  Creating destination directory: ${xmrigDirCheck}`,
+          'INFO',
+          'miner-software',
+        );
         await fs.promises.mkdir(xmrigDirCheck, { recursive: true });
       }
-      
+
       await this.execCommand(`cp "${compiledXmrigPath}" "${xmrigPath}"`);
-      
+
       // Verify copy was successful
       if (!(await this.fileExists(xmrigPath))) {
         throw new Error(`Failed to copy binary to ${xmrigPath}`);
       }
-      
+
       const copiedStats = await fs.promises.stat(xmrigPath);
-      this.loggingService.log(`  Copy successful - Size: ${copiedStats.size} bytes`, 'INFO', 'miner-software');
-      
+      this.loggingService.log(
+        `  Copy successful - Size: ${copiedStats.size} bytes`,
+        'INFO',
+        'miner-software',
+      );
+
       // Set executable permissions
       await this.execCommand(`chmod +x "${xmrigPath}"`);
 
       // Step 7: Clean up build directory
-      this.loggingService.log('Cleaning up build directory...', 'INFO', 'miner-software');
+      this.loggingService.log(
+        'Cleaning up build directory...',
+        'INFO',
+        'miner-software',
+      );
       await this.execCommand(`rm -rf "${buildDir}"`, 30000);
 
       // Step 8: Download default config if it doesn't exist
       const configPath = path.join(xmrigDir, 'config.json');
       if (!(await this.fileExists(configPath))) {
-        this.loggingService.log('Downloading default XMRig config...', 'INFO', 'miner-software');
-        const configUrl = 'https://raw.githubusercontent.com/dismaster/RG3DUI/main/xmrig-config.json';
-        
+        this.loggingService.log(
+          'Downloading default XMRig config...',
+          'INFO',
+          'miner-software',
+        );
+        const configUrl =
+          'https://raw.githubusercontent.com/dismaster/RG3DUI/main/xmrig-config.json';
+
         const downloadCommand = compatibility.isTermux
           ? `wget -q -O "${configPath}" "${configUrl}"`
           : `curl -s -L -o "${configPath}" "${configUrl}"`;
-        
+
         await this.execCommand(downloadCommand, 60000);
-      }      // Verify the final installation
-      this.loggingService.log('Verifying XMRig installation...', 'INFO', 'miner-software');
+      } // Verify the final installation
+      this.loggingService.log(
+        'Verifying XMRig installation...',
+        'INFO',
+        'miner-software',
+      );
       const finalMinerInfo = await this.getMinerInfo('xmrig');
       this.loggingService.log(
         `Final verification - Binary exists: ${finalMinerInfo.exists}, Executable: ${finalMinerInfo.executable}, Path: ${finalMinerInfo.path}`,
         'INFO',
-        'miner-software'
+        'miner-software',
       );
 
       this.loggingService.log(
         `✅ XMRig compilation and installation completed successfully for ${environmentType}`,
         'INFO',
-        'miner-software'
+        'miner-software',
       );
 
       return true;
-
     } catch (error) {
       this.loggingService.log(
         `XMRig compilation failed: ${error.message}`,
         'ERROR',
-        'miner-software'
+        'miner-software',
       );
 
       // Clean up on failure
@@ -1173,9 +1410,7 @@ export class MinerSoftwareService {
   /**
    * Check XMRig compilation prerequisites for both Termux and Linux
    */
-  async checkXmrigPrerequisites(
-    compatibility: SystemCompatibility,
-  ): Promise<{
+  async checkXmrigPrerequisites(compatibility: SystemCompatibility): Promise<{
     canCompile: boolean;
     issues: string[];
     recommendations: string[];
@@ -1196,7 +1431,7 @@ export class MinerSoftwareService {
       recommendations.push(
         'Root access recommended for optimal mining performance',
       );
-    }    // Check for required tools
+    } // Check for required tools
     const isRoot = process.getuid ? process.getuid() === 0 : false;
     const aptCommand = isRoot ? 'apt install' : 'sudo apt install';
 
@@ -1220,7 +1455,9 @@ export class MinerSoftwareService {
       if (compatibility.isTermux) {
         recommendations.push('Install make with: pkg install make');
       } else {
-        recommendations.push(`Install make with: ${aptCommand} build-essential`);
+        recommendations.push(
+          `Install make with: ${aptCommand} build-essential`,
+        );
       }
     }
 
@@ -1232,7 +1469,9 @@ export class MinerSoftwareService {
       if (compatibility.isTermux) {
         recommendations.push('Install compiler with: pkg install clang');
       } else {
-        recommendations.push(`Install compiler with: ${aptCommand} build-essential`);
+        recommendations.push(
+          `Install compiler with: ${aptCommand} build-essential`,
+        );
       }
     }
 

@@ -9,6 +9,14 @@
     "node": ">=20.19"
   },
   "scripts": {
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage",
+    "test:e2e": "jest --config test/jest-e2e.json --runInBand",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "prebuild": "node scripts/clean-dist.js",
     "prebuild:rimraf": "rimraf dist",
     "prebuild:shell": "bash scripts/clean-dist.sh",
@@ -70,5 +78,15 @@
   "optionalDependencies": {
     "@swc/cli": "^0.7.10",
     "@swc/core": "^1.15.11"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "rootDir": ".",
+    "roots": ["<rootDir>/src", "<rootDir>/scripts"],
+    "testEnvironment": "node",
+    "testRegex": ".*\\.spec\\.(t|j)s$",
+    "transform": {
+      "^.+\\.(t|j)s$": "ts-jest"
+    }
   }
 }

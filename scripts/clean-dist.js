@@ -15,11 +15,11 @@ function removeDirectory(dirPath) {
 
   try {
     const files = fs.readdirSync(dirPath);
-    
+
     for (const file of files) {
       const filePath = path.join(dirPath, file);
       const stats = fs.statSync(filePath);
-      
+
       if (stats.isDirectory()) {
         // Recursively remove subdirectory
         removeDirectory(filePath);
@@ -28,7 +28,7 @@ function removeDirectory(dirPath) {
         fs.unlinkSync(filePath);
       }
     }
-    
+
     // Remove the empty directory
     fs.rmdirSync(dirPath);
     console.log(`✅ Successfully cleaned directory: ${dirPath}`);

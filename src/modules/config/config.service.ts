@@ -1,4 +1,8 @@
-import { Injectable, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { LoggingService } from '../logging/logging.service';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
@@ -97,11 +101,18 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
     this.apiUrl = process.env.API_URL || 'https://api.refurbminer.de';
   }
 
-  private async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  private async writeJsonAtomic(
+    filePath: string,
+    data: unknown,
+  ): Promise<void> {
     this.writeQueue = this.writeQueue
       .then(async () => {
         const tempPath = `${filePath}.tmp`;
-        await fs.promises.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
+        await fs.promises.writeFile(
+          tempPath,
+          JSON.stringify(data, null, 2),
+          'utf8',
+        );
         await fs.promises.rename(tempPath, filePath);
       })
       .catch((error) => {
@@ -158,11 +169,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
       this.syncInterval = undefined;
-      this.loggingService.log(
-        '🛑 Config sync stopped',
-        'INFO',
-        'config',
-      );
+      this.loggingService.log('🛑 Config sync stopped', 'INFO', 'config');
     }
   }
 
@@ -501,25 +508,50 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
       return false;
     }
 
-    if (apiConfig.benchmark !== undefined && typeof apiConfig.benchmark !== 'boolean') {
+    if (
+      apiConfig.benchmark !== undefined &&
+      typeof apiConfig.benchmark !== 'boolean'
+    ) {
       return false;
     }
 
-    if (apiConfig.minerSoftware !== undefined && typeof apiConfig.minerSoftware !== 'string') {
+    if (
+      apiConfig.minerSoftware !== undefined &&
+      typeof apiConfig.minerSoftware !== 'string'
+    ) {
       return false;
     }
 
     if (apiConfig.thresholds) {
-      const { maxCpuTemp, maxBatteryTemp, maxStorageUsage, minHashrate, shareRatio } = apiConfig.thresholds;
-      const numericFields = [maxCpuTemp, maxBatteryTemp, maxStorageUsage, minHashrate, shareRatio];
-      if (numericFields.some((value) => value !== undefined && typeof value !== 'number')) {
+      const {
+        maxCpuTemp,
+        maxBatteryTemp,
+        maxStorageUsage,
+        minHashrate,
+        shareRatio,
+      } = apiConfig.thresholds;
+      const numericFields = [
+        maxCpuTemp,
+        maxBatteryTemp,
+        maxStorageUsage,
+        minHashrate,
+        shareRatio,
+      ];
+      if (
+        numericFields.some(
+          (value) => value !== undefined && typeof value !== 'number',
+        )
+      ) {
         return false;
       }
     }
 
     if (apiConfig.schedules) {
       const { scheduledMining, scheduledRestarts } = apiConfig.schedules;
-      if (scheduledMining?.enabled !== undefined && typeof scheduledMining.enabled !== 'boolean') {
+      if (
+        scheduledMining?.enabled !== undefined &&
+        typeof scheduledMining.enabled !== 'boolean'
+      ) {
         return false;
       }
       if (scheduledMining?.periods && !Array.isArray(scheduledMining.periods)) {
@@ -550,11 +582,17 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
       return false;
     }
 
-    if (config.minerSoftware !== undefined && typeof config.minerSoftware !== 'string') {
+    if (
+      config.minerSoftware !== undefined &&
+      typeof config.minerSoftware !== 'string'
+    ) {
       return false;
     }
 
-    if (config.benchmark !== undefined && typeof config.benchmark !== 'boolean') {
+    if (
+      config.benchmark !== undefined &&
+      typeof config.benchmark !== 'boolean'
+    ) {
       return false;
     }
 
@@ -596,10 +634,16 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
       if (!period || typeof period !== 'object') {
         return false;
       }
-      if (typeof period.startTime !== 'string' || typeof period.endTime !== 'string') {
+      if (
+        typeof period.startTime !== 'string' ||
+        typeof period.endTime !== 'string'
+      ) {
         return false;
       }
-      if (!Array.isArray(period.days) || period.days.some((day: any) => typeof day !== 'string')) {
+      if (
+        !Array.isArray(period.days) ||
+        period.days.some((day: any) => typeof day !== 'string')
+      ) {
         return false;
       }
     }
@@ -846,7 +890,10 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
       }
 
       config.minerSoftware = minerSoftware;
-      await fs.promises.writeFile(this.configPath, JSON.stringify(config, null, 2));
+      await fs.promises.writeFile(
+        this.configPath,
+        JSON.stringify(config, null, 2),
+      );
 
       this.loggingService.log(
         `✅ Miner software updated to: ${minerSoftware}`,
@@ -920,7 +967,9 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
 
       // Config file exists, check if it's valid
       try {
-        const configContent = (await fs.promises.readFile(this.configPath, 'utf8')).trim();
+        const configContent = (
+          await fs.promises.readFile(this.configPath, 'utf8')
+        ).trim();
 
         // Check if file is empty
         if (!configContent) {
@@ -1056,7 +1105,9 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
             'config',
           );
 
-          const backupContent = (await fs.promises.readFile(backupFile.path, 'utf8')).trim();
+          const backupContent = (
+            await fs.promises.readFile(backupFile.path, 'utf8')
+          ).trim();
 
           // Skip empty backups
           if (!backupContent) {

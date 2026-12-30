@@ -25,16 +25,16 @@ const httpsAgent = new HttpsAgent({
 
 @Module({
   imports: [
-    NestConfigModule.forRoot(), 
+    NestConfigModule.forRoot(),
     LoggingModule,
     HttpModule.register({
       timeout: 30000,
       maxRedirects: 5,
       httpAgent,
       httpsAgent,
-    })
+    }),
   ],
   providers: [ConfigService],
-  exports: [ConfigService]
+  exports: [ConfigService],
 })
 export class ConfigModule {}

@@ -24,7 +24,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
 @Module({
-  imports: [    
+  imports: [
     // Core modules (order matters for initialization)
     LoggingModule,
     ApiCommunicationModule,
@@ -32,7 +32,7 @@ import { AppService } from './app.service';
 
     // Bootstrap must run before MinerManager to handle screen cleanup properly
     BootstrapModule,
-    
+
     // Feature modules (MinerManager depends on Bootstrap being initialized first)
     MinerManagerModule,
     MinerSoftwareModule,
@@ -66,15 +66,19 @@ export class AppModule
       'app',
     );
   }
-  
+
   onModuleDestroy() {
-    this.loggingService.log('💤 Application shutting down, cleaning up resources', 'INFO', 'app');
+    this.loggingService.log(
+      '💤 Application shutting down, cleaning up resources',
+      'INFO',
+      'app',
+    );
     // Any additional global cleanup can be added here
   }
 
-  async onModuleInit() {
+  onModuleInit() {
     this.loggingService.log('🚀 Application startup', 'INFO', 'app');
-    
+
     try {
       // Log system info
       const nodeVersion = process.version;
@@ -89,16 +93,20 @@ export class AppModule
          Architecture: ${arch}
          Memory: ${memory}MB`,
         'INFO',
-        'app'
+        'app',
       );
 
       // Log module initialization
-      this.loggingService.log('✅ All modules initialized successfully', 'INFO', 'app');
+      this.loggingService.log(
+        '✅ All modules initialized successfully',
+        'INFO',
+        'app',
+      );
     } catch (error) {
       this.loggingService.log(
         `❌ Error during application initialization: ${error.message}`,
         'ERROR',
-        'app'
+        'app',
       );
       throw error;
     }

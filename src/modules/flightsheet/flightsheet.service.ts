@@ -11,10 +11,6 @@ import {
 } from './utils/environment-config.util';
 import { MemoryInfoUtil } from '../telemetry/utils/hardware/memory-info.util';
 
-interface FlightsheetData {
-  [key: string]: unknown;
-}
-
 @Injectable()
 export class FlightsheetService {
   private flightsheetDir = 'apps';
@@ -87,7 +83,9 @@ export class FlightsheetService {
         'config.json',
       );
 
-      await fs.promises.mkdir(path.dirname(minerConfigPath), { recursive: true });
+      await fs.promises.mkdir(path.dirname(minerConfigPath), {
+        recursive: true,
+      });
 
       // Always update the config file with what we get from backend
       // Apply minimal local optimizations if needed (only for security/compatibility)
@@ -98,8 +96,11 @@ export class FlightsheetService {
 
       // Check if this is a real change that requires miner restart
       // Compare the final processed config (after optimizations) with existing file
-      const hasRealChanges = await this.hasSignificantChanges(minerConfigPath, finalConfig);
-      
+      const hasRealChanges = await this.hasSignificantChanges(
+        minerConfigPath,
+        finalConfig,
+      );
+
       // Only write the file if there are significant changes or if the file doesn't exist
       let configExists = true;
       try {
@@ -113,7 +114,7 @@ export class FlightsheetService {
           minerConfigPath,
           JSON.stringify(finalConfig, null, 2),
         );
-        
+
         // Always show that config was written
         this.loggingService.log(
           `✅ Config written to ${minerConfigPath}`,
@@ -127,7 +128,7 @@ export class FlightsheetService {
           'flightsheet',
         );
       }
-      
+
       if (hasRealChanges) {
         this.loggingService.log(
           `✅ Flightsheet updated with significant changes: ${minerConfigPath}`,
@@ -152,7 +153,6 @@ export class FlightsheetService {
       return false;
     }
   }
-
 
   /**
    * Apply minimal local optimizations (only for security/compatibility)
@@ -187,7 +187,7 @@ export class FlightsheetService {
       if (optimizedConfig.http) {
         optimizedConfig.http.host = '127.0.0.1';
       }
-      
+
       this.loggingService.log(
         `⚡ Applied Termux security optimization: host binding to localhost`,
         'DEBUG',
@@ -204,8 +204,15 @@ export class FlightsheetService {
     return optimizedConfig;
   }
 
-  private validateFlightsheet(flightsheet: any, minerSoftware: string): boolean {
-    if (!flightsheet || typeof flightsheet !== 'object' || Array.isArray(flightsheet)) {
+  private validateFlightsheet(
+    flightsheet: any,
+    minerSoftware: string,
+  ): boolean {
+    if (
+      !flightsheet ||
+      typeof flightsheet !== 'object' ||
+      Array.isArray(flightsheet)
+    ) {
       this.loggingService.log(
         'Flightsheet is not a valid object',
         'WARN',
@@ -214,7 +221,7 @@ export class FlightsheetService {
       return false;
     }
 
-    const pools = (flightsheet as any).pools;
+    const pools = flightsheet.pools;
     if (!Array.isArray(pools) || pools.length === 0) {
       this.loggingService.log(
         'Flightsheet missing pools array',
@@ -225,8 +232,11 @@ export class FlightsheetService {
     }
 
     if (minerSoftware === 'ccminer') {
-      const threads = (flightsheet as any).threads;
-      if (threads !== undefined && (!Number.isInteger(threads) || threads <= 0)) {
+      const threads = flightsheet.threads;
+      if (
+        threads !== undefined &&
+        (!Number.isInteger(threads) || threads <= 0)
+      ) {
         this.loggingService.log(
           `Flightsheet threads is invalid: ${threads}`,
           'WARN',
@@ -237,7 +247,7 @@ export class FlightsheetService {
     }
 
     if (minerSoftware === 'xmrig') {
-      const cpu = (flightsheet as any).cpu;
+      const cpu = flightsheet.cpu;
       if (cpu && cpu.rx && !Array.isArray(cpu.rx)) {
         this.loggingService.log(
           'Flightsheet cpu.rx is invalid (expected array)',
@@ -271,21 +281,21 @@ export class FlightsheetService {
     if (this.isTermuxEnvironment()) {
       return true;
     }
-    
+
     // Check for limited memory (less than 4GB)
     const totalMemoryBytes = MemoryInfoUtil.getTotalMemory();
     const totalMemoryGB = totalMemoryBytes / (1024 * 1024 * 1024);
-    
+
     if (totalMemoryGB < 4) {
       return true;
     }
-    
+
     // Check for limited CPU cores (fewer than 4)
     const cpuCores = os.cpus().length;
     if (cpuCores < 4) {
       return true;
     }
-    
+
     return false;
   }
 
@@ -294,25 +304,25 @@ export class FlightsheetService {
    */
   private getOptimalThreadCount(): number {
     const cpuCores = os.cpus().length;
-    
+
     // For mobile/low-power devices, use fewer threads to reduce power consumption
     if (this.isTermuxEnvironment()) {
       // Use 50% of cores for mobile devices to save battery
       return Math.max(1, Math.floor(cpuCores * 0.5));
     }
-    
+
     // For low-power systems, use 75% of cores
     if (this.isLowPowerEnvironment()) {
       return Math.max(1, Math.floor(cpuCores * 0.75));
     }
-    
+
     // For powerful systems, we can use more threads, but leave some for the system
     if (cpuCores >= 8) {
       return Math.max(1, cpuCores - 1); // Leave one core for system
     } else if (cpuCores >= 4) {
       return Math.max(1, Math.floor(cpuCores * 0.75)); // Use 75% of cores
     }
-    
+
     // For systems with very few cores, use all but one
     return Math.max(1, cpuCores - 1);
   }
@@ -321,7 +331,10 @@ export class FlightsheetService {
    * Check if there are significant changes that require miner restart
    * Only checks mining-critical settings, ignores cosmetic changes and XMRig autosave artifacts
    */
-  private async hasSignificantChanges(filePath: string, newFlightsheet: any): Promise<boolean> {
+  private async hasSignificantChanges(
+    filePath: string,
+    newFlightsheet: any,
+  ): Promise<boolean> {
     try {
       await fs.promises.access(filePath);
     } catch {
@@ -340,19 +353,19 @@ export class FlightsheetService {
 
       // Check mining-critical settings (ignore XMRig autosave artifacts)
       const criticalSettings = [
-        'pools',           // Pool changes (wallet, mining pool)
-        'threads',         // Thread count for ccminer
-        'cpu.rx',          // Thread configuration for XMRig
-        'randomx.mode',    // RandomX mode
-        'cpu.enabled',     // CPU mining enabled
-        'opencl.enabled',  // OpenCL enabled
-        'cuda.enabled',    // CUDA enabled
-        'cpu.huge-pages',  // Huge pages setting
+        'pools', // Pool changes (wallet, mining pool)
+        'threads', // Thread count for ccminer
+        'cpu.rx', // Thread configuration for XMRig
+        'randomx.mode', // RandomX mode
+        'cpu.enabled', // CPU mining enabled
+        'opencl.enabled', // OpenCL enabled
+        'cuda.enabled', // CUDA enabled
+        'cpu.huge-pages', // Huge pages setting
         'cpu.memory-pool', // Memory pool setting
-        'cpu.yield',       // CPU yield setting
-        'http.host',       // Critical: API binding host
-        'http.port',       // Critical: API port
-        'http.enabled',    // Critical: API enabled state
+        'cpu.yield', // CPU yield setting
+        'http.host', // Critical: API binding host
+        'http.port', // Critical: API port
+        'http.enabled', // Critical: API enabled state
         'http.access-token', // Critical: API authentication
       ];
 
@@ -387,23 +400,46 @@ export class FlightsheetService {
 
       // Special check: If current config has XMRig-added algorithm arrays but new doesn't,
       // this is NOT a significant change (it's just backend sending compact vs XMRig expanded format)
-      const xmrigArtifacts = ['cpu.argon2', 'cpu.cn', 'cpu.cn-heavy', 'cpu.cn-lite', 'cpu.cn-pico', 'cpu.cn/upx2', 'cpu.ghostrider', 'cpu.rx/wow', 'cpu.cn-lite/0', 'cpu.cn/0', 'cpu.rx/arq'];
+      const xmrigArtifacts = [
+        'cpu.argon2',
+        'cpu.cn',
+        'cpu.cn-heavy',
+        'cpu.cn-lite',
+        'cpu.cn-pico',
+        'cpu.cn/upx2',
+        'cpu.ghostrider',
+        'cpu.rx/wow',
+        'cpu.cn-lite/0',
+        'cpu.cn/0',
+        'cpu.rx/arq',
+      ];
       let hasOnlyArtifactDifferences = true;
-      
+
       for (const artifact of xmrigArtifacts) {
         const currentValue = this.getNestedValue(currentFlightsheet, artifact);
         const newValue = this.getNestedValue(newFlightsheet, artifact);
-        
+
         // If the new config is missing these artifacts, it's normal (backend sends compact)
         if (currentValue !== undefined && newValue === undefined) {
           continue; // This is expected
         }
-        
+
         // If there are other differences, it's significant
         if (JSON.stringify(currentValue) !== JSON.stringify(newValue)) {
           hasOnlyArtifactDifferences = false;
           break;
         }
+      }
+
+      // A difference in an artifact setting IS significant (was missing: the flag
+      // was assigned but never read, so real artifact changes were silently ignored).
+      if (!hasOnlyArtifactDifferences) {
+        this.loggingService.log(
+          `📋 Significant change detected in XMRig artifact settings`,
+          'INFO',
+          'flightsheet',
+        );
+        return true;
       }
 
       this.loggingService.log(
@@ -441,7 +477,7 @@ export class FlightsheetService {
         return {};
       }
 
-      const { name, ...rest } = pool as Record<string, any>;
+      const { name: _poolName, ...rest } = pool as Record<string, any>;
       return rest;
     });
 
@@ -481,13 +517,22 @@ export class FlightsheetService {
       // Log what optimizations were applied
       const changes = [];
       if (flightsheet.http?.host !== optimizedConfig.http?.host) {
-        changes.push(`Host: ${flightsheet.http?.host} → ${optimizedConfig.http?.host}`);
+        changes.push(
+          `Host: ${flightsheet.http?.host} → ${optimizedConfig.http?.host}`,
+        );
       }
       if (flightsheet['print-time'] !== optimizedConfig['print-time']) {
-        changes.push(`Print-time: ${flightsheet['print-time']} → ${optimizedConfig['print-time']}`);
+        changes.push(
+          `Print-time: ${flightsheet['print-time']} → ${optimizedConfig['print-time']}`,
+        );
       }
-      if (flightsheet['health-print-time'] !== optimizedConfig['health-print-time']) {
-        changes.push(`Health-print-time: ${flightsheet['health-print-time']} → ${optimizedConfig['health-print-time']}`);
+      if (
+        flightsheet['health-print-time'] !==
+        optimizedConfig['health-print-time']
+      ) {
+        changes.push(
+          `Health-print-time: ${flightsheet['health-print-time']} → ${optimizedConfig['health-print-time']}`,
+        );
       }
 
       if (changes.length > 0) {
@@ -565,5 +610,4 @@ export class FlightsheetService {
       return null;
     }
   }
-
 }

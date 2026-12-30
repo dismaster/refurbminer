@@ -23,7 +23,11 @@ const execCommand = async (
 };
 
 export class MinerSummaryUtil {
-  private static summaryCache: { miner: string | null; data: any; timestamp: number } | null = null;
+  private static summaryCache: {
+    miner: string | null;
+    data: any;
+    timestamp: number;
+  } | null = null;
   private static readonly SUMMARY_CACHE_TTL = 15000; // 15 seconds
 
   /** ✅ Get miner summary based on detected miner */
@@ -42,9 +46,10 @@ export class MinerSummaryUtil {
       return this.getDefaultSummary();
     }
 
-    const data = miner === 'ccminer'
-      ? await this.getCcminerSummary()
-      : await this.getXmrigSummary();
+    const data =
+      miner === 'ccminer'
+        ? await this.getCcminerSummary()
+        : await this.getXmrigSummary();
 
     this.summaryCache = { miner, data, timestamp: Date.now() };
     return data;
@@ -69,9 +74,9 @@ export class MinerSummaryUtil {
     try {
       // Clear cache to force rediscovery of correct local endpoint
       MinerApiConfigUtil.clearCache();
-      
+
       const endpoint = await MinerApiConfigUtil.getCcminerApiEndpoint();
-      
+
       // Use direct summary command since it provides accurate real-time data
       // Added better timeout protection to prevent hanging
       let summaryRaw: string;
@@ -109,7 +114,7 @@ export class MinerSummaryUtil {
           solvedBlocks: 0,
         };
       }
-      
+
       const parsed = this.parseCcminerOutput(summaryRaw);
 
       const result = {
@@ -124,92 +129,109 @@ export class MinerSummaryUtil {
         averageShareRate: parseFloat(parsed.ACCMN) || 0,
         solvedBlocks: parseInt(parsed.SOLV) || 0,
       };
-      
+
       return result;
     } catch (error) {
       return this.getDefaultSummary();
     }
   }
-  
+
   /** ✅ Get XMRig summary */
   private static async getXmrigSummary(): Promise<any> {
     const maxRetries = 3;
     const timeoutMs = 10000; // Increased to 10 seconds
-    
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         const baseUrl = await MinerApiConfigUtil.getXmrigApiUrl();
-        
+
         if (attempt > 1) {
           // XMRig summary retry
         }
-        
+
         // Manual timeout control for better error handling
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-        
+
         const response = await fetch(`${baseUrl}/1/summary`, {
           headers: {
             'Content-Type': 'application/json',
           },
           signal: controller.signal,
         });
-        
+
         clearTimeout(timeoutId);
-        
+
         if (!response.ok) {
           if (attempt < maxRetries) {
-            console.warn(`⚠️ XMRig summary API status ${response.status} (attempt ${attempt}) - retrying...`);
-            await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+            console.warn(
+              `⚠️ XMRig summary API status ${response.status} (attempt ${attempt}) - retrying...`,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
             continue;
           }
           return this.getDefaultSummary();
         }
 
         const json = await response.json();
-        
+
         // Parse based on the actual API response structure you provided
         return {
           name: 'xmrig',
           version: json.version || 'unknown',
           algorithm: json.algo || json.connection?.algo || 'unknown',
           hashrate: parseFloat(json.hashrate?.total?.[0] || 0), // Current hashrate (first value)
-          acceptedShares: parseInt(json.connection?.accepted || json.results?.shares_good || '0'),
+          acceptedShares: parseInt(
+            json.connection?.accepted || json.results?.shares_good || '0',
+          ),
           rejectedShares: parseInt(json.connection?.rejected || '0'),
           uptime: parseInt(json.uptime || '0'), // Main uptime, not connection uptime
-          averageShareRate: parseFloat(json.results?.avg_time_ms || json.connection?.avg_time_ms || '0') / 1000,
+          averageShareRate:
+            parseFloat(
+              json.results?.avg_time_ms || json.connection?.avg_time_ms || '0',
+            ) / 1000,
           solvedBlocks: 0, // Not available in this API
           // Additional fields from the API
-          difficulty: parseFloat(json.connection?.diff || json.results?.diff_current || '0'),
-          totalHashes: parseInt(json.results?.hashes_total || json.connection?.hashes_total || '0'),
+          difficulty: parseFloat(
+            json.connection?.diff || json.results?.diff_current || '0',
+          ),
+          totalHashes: parseInt(
+            json.results?.hashes_total || json.connection?.hashes_total || '0',
+          ),
           highestHashrate: parseFloat(json.hashrate?.highest || '0'),
           hugePagesEnabled: json.hugepages || false,
           cpuBrand: json.cpu?.brand || 'unknown',
           cpuThreads: parseInt(json.cpu?.threads || '0'),
         };
-        
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        const isTimeout = errorMessage.includes('timeout') || errorMessage.includes('aborted');
-        
+        const errorMessage =
+          error instanceof Error ? error.message : 'Unknown error';
+        const isTimeout =
+          errorMessage.includes('timeout') || errorMessage.includes('aborted');
+
         if (attempt < maxRetries) {
-          console.warn(`⚠️ XMRig summary attempt ${attempt} failed: ${errorMessage} - retrying...`);
+          console.warn(
+            `⚠️ XMRig summary attempt ${attempt} failed: ${errorMessage} - retrying...`,
+          );
           // Wait before retry (exponential backoff)
-          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+          await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
           continue;
         }
-        
+
         if (isTimeout) {
-          console.error(`🕐 XMRig summary timeout after ${maxRetries} attempts - API may be slow`);
+          console.error(
+            `🕐 XMRig summary timeout after ${maxRetries} attempts - API may be slow`,
+          );
         } else {
-          console.error(`❌ XMRig summary failed after ${maxRetries} attempts: ${errorMessage}`);
+          console.error(
+            `❌ XMRig summary failed after ${maxRetries} attempts: ${errorMessage}`,
+          );
         }
-        
+
         return this.getDefaultSummary();
       }
     }
-    
-    
+
     return this.getDefaultSummary();
   }
 
@@ -218,13 +240,16 @@ export class MinerSummaryUtil {
     try {
       // Try to get most current hashrate from CCMiner API with shorter timeout
       const endpoint = await MinerApiConfigUtil.getCcminerApiEndpoint();
-      
+
       // Try 'threads' command which may have more current per-thread data
       try {
-        const threadsRaw = await execCommand(`echo 'threads' | nc -w 1 ${endpoint}`, {
-          timeout: 1500,
-        });
-        
+        const threadsRaw = await execCommand(
+          `echo 'threads' | nc -w 1 ${endpoint}`,
+          {
+            timeout: 1500,
+          },
+        );
+
         // Parse threads output to get total current hashrate
         if (threadsRaw && threadsRaw.includes('KHS=')) {
           let totalKHS = 0;
@@ -247,9 +272,12 @@ export class MinerSummaryUtil {
 
       // Try a fresh 'summary' call with minimal timeout for most current data
       try {
-        const summaryRaw = await execCommand(`echo 'summary' | nc -w 1 ${endpoint}`, {
-          timeout: 1500,
-        });
+        const summaryRaw = await execCommand(
+          `echo 'summary' | nc -w 1 ${endpoint}`,
+          {
+            timeout: 1500,
+          },
+        );
         const summaryData = this.parseCcminerOutput(summaryRaw);
         if (summaryData.KHS) {
           return parseFloat(summaryData.KHS) * 1000;
@@ -257,11 +285,10 @@ export class MinerSummaryUtil {
       } catch (summaryError) {
         // Fresh summary failed
       }
-
     } catch (error) {
       // All extraction methods failed
     }
-    
+
     return 0; // Return 0 to indicate real-time extraction failed, use API fallback
   }
 
@@ -289,7 +316,7 @@ export class MinerSummaryUtil {
       rejectedShares: 0,
       uptime: 0,
       averageShareRate: 0,
-      solvedBlocks: 0
+      solvedBlocks: 0,
     };
   }
 }

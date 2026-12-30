@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body } from '@nestjs/common';
+import { Controller, Get, Post, Param } from '@nestjs/common';
 import { MinerSoftwareService } from './miner-software.service';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 
@@ -55,9 +55,13 @@ export class MinerSoftwareController {
    */
   @Get(':miner/download-info')
   async getDownloadInfo(@Param('miner') minerName: string) {
-    const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
-    const downloadInfo = this.minerSoftwareService.getDownloadInfo(minerName, compatibility);
-    
+    const compatibility =
+      await this.minerSoftwareService.checkCPUCompatibility();
+    const downloadInfo = this.minerSoftwareService.getDownloadInfo(
+      minerName,
+      compatibility,
+    );
+
     if (!downloadInfo) {
       return {
         available: false,
@@ -77,12 +81,13 @@ export class MinerSoftwareController {
    */
   @Post(':miner/set-executable')
   async setExecutablePermissions(@Param('miner') minerName: string) {
-    const success = await this.minerSoftwareService.setExecutablePermissions(minerName);
-    
+    const success =
+      await this.minerSoftwareService.setExecutablePermissions(minerName);
+
     return {
       success,
-      message: success 
-        ? `Executable permissions set for ${minerName}` 
+      message: success
+        ? `Executable permissions set for ${minerName}`
         : `Failed to set executable permissions for ${minerName}`,
     };
   }
@@ -92,13 +97,14 @@ export class MinerSoftwareController {
    */
   @Get('health')
   async healthCheck() {
-    const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
+    const compatibility =
+      await this.minerSoftwareService.checkCPUCompatibility();
     const allMiners = await this.minerSoftwareService.getAllMinersStatus();
-    
+
     const healthyMiners = Object.values(allMiners).filter(
-      miner => miner.exists && miner.executable && miner.compatible
+      (miner) => miner.exists && miner.executable && miner.compatible,
     );
-    
+
     return {
       systemCompatible: compatibility.hasAES && compatibility.is64Bit,
       minersInstalled: Object.keys(allMiners).length,
@@ -115,13 +121,15 @@ export class MinerSoftwareController {
    */
   @Post('ccminer/download')
   async downloadOptimalCcminer() {
-    const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
-    const success = await this.minerSoftwareService.downloadOptimalCcminer(compatibility);
-    
+    const compatibility =
+      await this.minerSoftwareService.checkCPUCompatibility();
+    const success =
+      await this.minerSoftwareService.downloadOptimalCcminer(compatibility);
+
     return {
       success,
-      message: success 
-        ? 'Optimal ccminer downloaded successfully' 
+      message: success
+        ? 'Optimal ccminer downloaded successfully'
         : 'Failed to download optimal ccminer',
       compatibility: {
         os: compatibility.os,
@@ -138,8 +146,10 @@ export class MinerSoftwareController {
    */
   @Get('ccminer/branch')
   async getRecommendedCcminerBranch() {
-    const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
-    const branch = await this.minerSoftwareService.selectCcminerBranch(compatibility);
+    const compatibility =
+      await this.minerSoftwareService.checkCPUCompatibility();
+    const branch =
+      await this.minerSoftwareService.selectCcminerBranch(compatibility);
 
     if (compatibility.isTermux) {
       return {
@@ -164,9 +174,11 @@ export class MinerSoftwareController {
    */
   @Get('xmrig/prerequisites')
   async checkXmrigPrerequisites() {
-    const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
-    const prerequisites = await this.minerSoftwareService.checkXmrigPrerequisites(compatibility);
-    
+    const compatibility =
+      await this.minerSoftwareService.checkCPUCompatibility();
+    const prerequisites =
+      await this.minerSoftwareService.checkXmrigPrerequisites(compatibility);
+
     return {
       ...prerequisites,
       systemInfo: {
@@ -182,8 +194,9 @@ export class MinerSoftwareController {
    */
   @Post('xmrig/compile')
   async compileXmrig() {
-    const compatibility = await this.minerSoftwareService.checkCPUCompatibility();
-    
+    const compatibility =
+      await this.minerSoftwareService.checkCPUCompatibility();
+
     if (!compatibility.isTermux) {
       return {
         success: false,
@@ -192,12 +205,13 @@ export class MinerSoftwareController {
       };
     }
 
-    const success = await this.minerSoftwareService.compileAndInstallXmrig(compatibility);
-    
+    const success =
+      await this.minerSoftwareService.compileAndInstallXmrig(compatibility);
+
     return {
       success,
-      message: success 
-        ? 'XMRig compiled and installed successfully' 
+      message: success
+        ? 'XMRig compiled and installed successfully'
         : 'XMRig compilation failed',
       isTermux: compatibility.isTermux,
       architecture: compatibility.architecture,

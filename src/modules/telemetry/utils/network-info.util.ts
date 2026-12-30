@@ -1,5 +1,4 @@
 import { exec } from 'child_process';
-import * as https from 'https';
 import { LRUCache } from '../../device-monitoring/os-detection/lru-cache';
 import { NETWORK_CONSTANTS } from './network-info-constants';
 import { promisify } from 'util';
@@ -84,15 +83,6 @@ export interface TelemetryData {
   historicalHashrate?: any[];
 }
 
-// Traffic data with timestamp interface
-interface TrafficDataInternal {
-  rxBytes: number;
-  txBytes: number;
-  rxSpeed: number;
-  txSpeed: number;
-  timestamp: number;
-}
-
 // External IP response cache
 interface ExternalIpCache {
   ip: string;
@@ -106,16 +96,19 @@ interface HttpRequest {
 }
 
 export class NetworkInfoUtil {
-  private static networkInfoCache: { data: NetworkInfo; timestamp: number } | null = null;
+  private static networkInfoCache: {
+    data: NetworkInfo;
+    timestamp: number;
+  } | null = null;
   private static readonly NETWORK_INFO_TTL = 30000; // 30 seconds
   // Use LRU Cache for ping values with TTL support
   private static pingCache = new LRUCache<string, PingData>(20); // Limit to 20 hosts
   private static readonly PING_CACHE_TTL = 60000; // 60 seconds
-  
+
   // Use LRU Cache for traffic stats with proper typing
   private static trafficCache = new LRUCache<string, TrafficData>(10); // Limit to 10 interfaces
   private static readonly TRAFFIC_CACHE_TTL = 30000; // 30 seconds
-  
+
   // Keep track of previous traffic data for speed calculations (per interface)
   private static interfaceDataMap = new Map<
     string,
@@ -125,18 +118,21 @@ export class NetworkInfoUtil {
       timestamp: number;
     }
   >();
-    // Cache for external IP to reduce API calls
+  // Cache for external IP to reduce API calls
   private static externalIpCache: ExternalIpCache | null = null;
   private static readonly EXTERNAL_IP_CACHE_TTL = 300000; // 5 minutes  // Maximum number of interfaces to track
   private static readonly MAX_INTERFACES = 10;
-  
+
   // HTTP request timeout in milliseconds
   private static readonly HTTP_TIMEOUT = 5000;
-  
+
   // Active HTTP requests to manage and abort if needed - using proper AbortController instead of timeouts
   private static activeRequests: { [key: string]: HttpRequest } = {};
 
-  private static async execCommand(command: string, timeout?: number): Promise<string> {
+  private static async execCommand(
+    command: string,
+    timeout?: number,
+  ): Promise<string> {
     const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
     return stdout ?? '';
   }
@@ -158,7 +154,11 @@ export class NetworkInfoUtil {
         baseInfo.interfaceDetails = await this.getInterfaceDetails('windows');
       }
 
-      if (!baseInfo.traffic && baseInfo.interfaces[0] && baseInfo.interfaces[0] !== 'Unknown') {
+      if (
+        !baseInfo.traffic &&
+        baseInfo.interfaces[0] &&
+        baseInfo.interfaces[0] !== 'Unknown'
+      ) {
         baseInfo.traffic = await this.getNetworkTraffic(baseInfo.interfaces[0]);
       }
 
@@ -187,10 +187,10 @@ export class NetworkInfoUtil {
           return this.getDefaultNetworkInfo();
       }
     })();
-    
+
     // Add ping metrics
     baseInfo.ping = {
-      refurbminer: await this.getPingLatency('refurbminer.de')
+      refurbminer: await this.getPingLatency('refurbminer.de'),
     };
 
     // Add MAC address information
@@ -223,53 +223,60 @@ export class NetworkInfoUtil {
         timestamp: Date.now(),
       };
     }
-    
+
     baseInfo.timestamp = Date.now();
     this.networkInfoCache = { data: baseInfo, timestamp: Date.now() };
     return baseInfo;
   }
 
   /** ✅ Filter out irrelevant network interfaces to reduce payload size */
-  private static filterRelevantInterfaces(interfaceDetails: InterfaceDetail[]): InterfaceDetail[] {
+  private static filterRelevantInterfaces(
+    interfaceDetails: InterfaceDetail[],
+  ): InterfaceDetail[] {
     return interfaceDetails.filter((detail) => {
       // Include ethernet interfaces
       if (detail.type === 'ethernet') return true;
-      
+
       // Include wifi interfaces
       if (detail.type === 'wifi') return true;
-      
+
       // Include interfaces that are currently up (even if type is unknown)
       if (detail.state === 'up') return true;
-      
+
       // Include interfaces with valid MAC addresses that might be relevant
-      if (detail.macAddress !== 'Unknown' && detail.macAddress !== '00:00:00:00:00:00') {
+      if (
+        detail.macAddress !== 'Unknown' &&
+        detail.macAddress !== '00:00:00:00:00:00'
+      ) {
         // But exclude clearly irrelevant interface names
         const irrelevantPatterns = [
-          /^rmnet\d+$/,        // Mobile network interfaces
-          /^umts_dm\d+$/,      // UMTS data modem interfaces
-          /^ip_vti\d+/,        // VTI tunnel interfaces
-          /^ip6_vti\d+/,       // IPv6 VTI tunnel interfaces
-          /^sit\d+/,           // IPv6-in-IPv4 tunnel interfaces
-          /^ip6tnl\d+/,        // IPv6 tunnel interfaces
-          /^tun\d+$/,          // Generic tunnel interfaces
-          /^tap\d+$/,          // TAP interfaces
+          /^rmnet\d+$/, // Mobile network interfaces
+          /^umts_dm\d+$/, // UMTS data modem interfaces
+          /^ip_vti\d+/, // VTI tunnel interfaces
+          /^ip6_vti\d+/, // IPv6 VTI tunnel interfaces
+          /^sit\d+/, // IPv6-in-IPv4 tunnel interfaces
+          /^ip6tnl\d+/, // IPv6 tunnel interfaces
+          /^tun\d+$/, // Generic tunnel interfaces
+          /^tap\d+$/, // TAP interfaces
         ];
-        
+
         // Exclude if name matches any irrelevant pattern
-        if (irrelevantPatterns.some(pattern => pattern.test(detail.name))) {
+        if (irrelevantPatterns.some((pattern) => pattern.test(detail.name))) {
           return false;
         }
-        
+
         return true;
       }
-      
+
       // Exclude everything else (down interfaces with no MAC, tunnels, etc.)
       return false;
     });
   }
 
   /** ✅ Get detailed interface information including MAC addresses */
-  private static async getInterfaceDetails(systemType: string): Promise<InterfaceDetail[]> {
+  private static async getInterfaceDetails(
+    systemType: string,
+  ): Promise<InterfaceDetail[]> {
     if (process.platform === 'win32') {
       return this.getWindowsInterfaceDetails();
     }
@@ -305,10 +312,12 @@ export class NetworkInfoUtil {
 
           // Get MAC address
           try {
-            const macAddress = (await this.execCommand(
-              `cat /sys/class/net/${interfaceName}/address`,
-              1000,
-            )).trim();
+            const macAddress = (
+              await this.execCommand(
+                `cat /sys/class/net/${interfaceName}/address`,
+                1000,
+              )
+            ).trim();
             if (macAddress && macAddress !== '00:00:00:00:00:00') {
               detail.macAddress = macAddress.toUpperCase();
             }
@@ -318,7 +327,10 @@ export class NetworkInfoUtil {
 
           // Get IP address using ip command
           try {
-            const ipOutput = await this.execCommand(`ip -4 addr show ${interfaceName}`, 1000);
+            const ipOutput = await this.execCommand(
+              `ip -4 addr show ${interfaceName}`,
+              1000,
+            );
             const ipMatch = ipOutput.match(/inet\s+([0-9.]+)/);
             if (ipMatch && ipMatch[1]) {
               detail.ipAddress = ipMatch[1];
@@ -329,10 +341,12 @@ export class NetworkInfoUtil {
 
           // Get interface state
           try {
-            const operstate = (await this.execCommand(
-              `cat /sys/class/net/${interfaceName}/operstate`,
-              1000,
-            ))
+            const operstate = (
+              await this.execCommand(
+                `cat /sys/class/net/${interfaceName}/operstate`,
+                1000,
+              )
+            )
               .trim()
               .toLowerCase();
             detail.state =
@@ -350,10 +364,12 @@ export class NetworkInfoUtil {
 
           // Get IP address for this interface
           try {
-            const ipOutput = (await this.execCommand(
-              `ip -4 addr show ${interfaceName} | grep inet | head -1 | awk '{print $2}' | cut -d/ -f1`,
-              1000,
-            )).trim();
+            const ipOutput = (
+              await this.execCommand(
+                `ip -4 addr show ${interfaceName} | grep inet | head -1 | awk '{print $2}' | cut -d/ -f1`,
+                1000,
+              )
+            ).trim();
             if (ipOutput && ipOutput !== '') {
               detail.ipAddress = ipOutput;
             }
@@ -388,7 +404,7 @@ export class NetworkInfoUtil {
 
         for (const line of lines) {
           const trimmed = line.trim();
-          
+
           // Look for interface declaration line (e.g., "21: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP>")
           const interfaceMatch = trimmed.match(/^\d+:\s+([^:]+):\s+<([^>]+)>/);
           if (interfaceMatch) {
@@ -413,7 +429,7 @@ export class NetworkInfoUtil {
               type: this.determineInterfaceType(interfaceName),
             };
           }
-          
+
           // Look for MAC address line (e.g., "link/ether 70:19:88:87:ff:d5 brd ff:ff:ff:ff:ff:ff")
           const macMatch = trimmed.match(/link\/ether\s+([a-fA-F0-9:]{17})/);
           if (macMatch && currentInterface) {
@@ -433,9 +449,12 @@ export class NetworkInfoUtil {
 
             // Parse IP addresses for each interface
             for (const detail of details) {
-              const interfaceRegex = new RegExp(`^\\d+:\\s+${detail.name}:.*?(?=^\\d+:|$)`, 'ms');
+              const interfaceRegex = new RegExp(
+                `^\\d+:\\s+${detail.name}:.*?(?=^\\d+:|$)`,
+                'ms',
+              );
               const interfaceSection = ipAddrOutput.match(interfaceRegex);
-              
+
               if (interfaceSection) {
                 // Look for inet (IPv4) address
                 const ipMatch = interfaceSection[0].match(/inet\s+([0-9.]+)/);
@@ -450,10 +469,13 @@ export class NetworkInfoUtil {
         }
       } catch (ipLinkError) {
         // ip link show failed, try ifconfig fallback
-        
+
         // Fallback: Try ifconfig if ip link fails
         try {
-          const ifconfigOutput = await this.execCommand('ifconfig 2>/dev/null', 3000);
+          const ifconfigOutput = await this.execCommand(
+            'ifconfig 2>/dev/null',
+            3000,
+          );
           const sections = ifconfigOutput.split(/\n\n+/);
 
           for (const section of sections) {
@@ -535,14 +557,18 @@ export class NetworkInfoUtil {
   }
 
   /** ✅ Get Windows interface details with MAC addresses */
-  private static async getWindowsInterfaceDetails(): Promise<InterfaceDetail[]> {
+  private static async getWindowsInterfaceDetails(): Promise<
+    InterfaceDetail[]
+  > {
     const details: InterfaceDetail[] = [];
 
     try {
-      const output = (await this.execCommand(
-        'powershell -Command "Get-NetIPConfiguration | ConvertTo-Json -Compress"',
-        5000,
-      )).trim();
+      const output = (
+        await this.execCommand(
+          'powershell -Command "Get-NetIPConfiguration | ConvertTo-Json -Compress"',
+          5000,
+        )
+      ).trim();
 
       if (!output) {
         return details;
@@ -561,7 +587,12 @@ export class NetworkInfoUtil {
           name,
           macAddress: macAddress || 'Unknown',
           ipAddress,
-          state: status.toLowerCase() === 'up' ? 'up' : status.toLowerCase() === 'down' ? 'down' : 'unknown',
+          state:
+            status.toLowerCase() === 'up'
+              ? 'up'
+              : status.toLowerCase() === 'down'
+                ? 'down'
+                : 'unknown',
           type: this.determineInterfaceType(name),
         });
       }
@@ -641,7 +672,7 @@ export class NetworkInfoUtil {
       } catch {
         // Not Termux, assume Linux
       }
-      
+
       if (systemType === 'termux') {
         return this.getTermuxDnsServers();
       } else {
@@ -675,8 +706,11 @@ export class NetworkInfoUtil {
       // Method 2: Try to read from /system/etc/resolv.conf (Android)
       if (dnsServers.length === 0) {
         try {
-          const resolveOutput = await this.execCommand('cat /system/etc/resolv.conf', 2000);
-          
+          const resolveOutput = await this.execCommand(
+            'cat /system/etc/resolv.conf',
+            2000,
+          );
+
           const lines = resolveOutput.split('\n');
           for (const line of lines) {
             if (line.startsWith('nameserver ')) {
@@ -714,7 +748,6 @@ export class NetworkInfoUtil {
       if (dnsServers.length === 0) {
         dnsServers.push('8.8.8.8', '1.1.1.1');
       }
-
     } catch (error) {
       // Failed to get Termux DNS servers
     }
@@ -748,10 +781,12 @@ export class NetworkInfoUtil {
   /** ✅ Get DNS servers on Windows */
   private static async getWindowsDnsServers(): Promise<string[]> {
     try {
-      const output = (await this.execCommand(
-        'powershell -Command "Get-DnsClientServerAddress -AddressFamily IPv4 | Select-Object -ExpandProperty ServerAddresses | ConvertTo-Json -Compress"',
-        5000,
-      )).trim();
+      const output = (
+        await this.execCommand(
+          'powershell -Command "Get-DnsClientServerAddress -AddressFamily IPv4 | Select-Object -ExpandProperty ServerAddresses | ConvertTo-Json -Compress"',
+          5000,
+        )
+      ).trim();
 
       if (!output) {
         return ['Unknown'];
@@ -759,7 +794,9 @@ export class NetworkInfoUtil {
 
       const data = JSON.parse(output);
       const servers = Array.isArray(data) ? data : [data];
-      const cleaned = servers.filter((s) => typeof s === 'string' && !s.startsWith('127.'));
+      const cleaned = servers.filter(
+        (s) => typeof s === 'string' && !s.startsWith('127.'),
+      );
       return cleaned.length > 0 ? cleaned : ['Unknown'];
     } catch {
       return ['Unknown'];
@@ -798,14 +835,18 @@ export class NetworkInfoUtil {
   private static async getLinuxNetworkInfo(): Promise<NetworkInfo> {
     try {
       // Get all IPv4 addresses excluding loopback
-      const ipOutput = (await this.execCommand(
-        "ip -4 addr show | grep inet | grep -v '127.0.0.1' | awk '{print $2}'",
-        NETWORK_CONSTANTS.HTTP_TIMEOUT,
-      ))
+      const ipOutput = (
+        await this.execCommand(
+          "ip -4 addr show | grep inet | grep -v '127.0.0.1' | awk '{print $2}'",
+          NETWORK_CONSTANTS.HTTP_TIMEOUT,
+        )
+      )
         .split('\n')
         .filter(Boolean);
 
-      const gateway = (await this.execCommand("ip route | awk '/default/ {print $3}'", 2000)).trim();
+      const gateway = (
+        await this.execCommand("ip route | awk '/default/ {print $3}'", 2000)
+      ).trim();
 
       const interfaces = (await this.execCommand('ls /sys/class/net', 2000))
         .trim()
@@ -816,7 +857,8 @@ export class NetworkInfoUtil {
 
       // Get interface details with MAC addresses
       const interfaceDetails = await this.getInterfaceDetails('linux');
-      const primaryIp = ipOutput.length > 0 ? ipOutput[0].split('/')[0] : 'Unknown';
+      const primaryIp =
+        ipOutput.length > 0 ? ipOutput[0].split('/')[0] : 'Unknown';
 
       return {
         primaryIp,
@@ -839,10 +881,12 @@ export class NetworkInfoUtil {
   /** ✅ Get network info on Windows */
   private static async getWindowsNetworkInfo(): Promise<NetworkInfo> {
     try {
-      const output = (await this.execCommand(
-        'powershell -Command "Get-NetIPConfiguration | ConvertTo-Json -Compress"',
-        NETWORK_CONSTANTS.HTTP_TIMEOUT,
-      )).trim();
+      const output = (
+        await this.execCommand(
+          'powershell -Command "Get-NetIPConfiguration | ConvertTo-Json -Compress"',
+          NETWORK_CONSTANTS.HTTP_TIMEOUT,
+        )
+      ).trim();
 
       if (!output) {
         return this.getDefaultNetworkInfo();
@@ -851,7 +895,8 @@ export class NetworkInfoUtil {
       const data = JSON.parse(output);
       const entries = Array.isArray(data) ? data : [data];
 
-      const primary = entries.find((item: any) => item?.IPv4DefaultGateway) || entries[0];
+      const primary =
+        entries.find((item: any) => item?.IPv4DefaultGateway) || entries[0];
       const primaryIp = primary?.IPv4Address?.[0]?.IPAddress || 'Unknown';
       const gateway = primary?.IPv4DefaultGateway?.NextHop || 'Unknown';
       const interfaces = entries
@@ -891,8 +936,11 @@ export class NetworkInfoUtil {
       try {
         // Method 1: Try 'ip route get' to a reliable external IP (most accurate)
         try {
-          const routeGetOutput = await this.execCommand('ip route get 8.8.8.8', 2000);
-          
+          const routeGetOutput = await this.execCommand(
+            'ip route get 8.8.8.8',
+            2000,
+          );
+
           // Parse output like: "8.8.8.8 via 10.0.10.1 dev eth0 table 1021 src 10.0.10.187"
           const getViaMatch = routeGetOutput.match(/via\s+([0-9.]+)/);
           if (getViaMatch) {
@@ -922,23 +970,29 @@ export class NetworkInfoUtil {
           const routeOutput = await this.execCommand('ip route', 3000);
 
           // Look for default route first (most common)
-          const defaultRouteMatch = routeOutput.match(/default\s+via\s+([0-9.]+)/);
+          const defaultRouteMatch = routeOutput.match(
+            /default\s+via\s+([0-9.]+)/,
+          );
           if (defaultRouteMatch) {
             gateway = defaultRouteMatch[1];
           } else {
             // If no default route, try to extract gateway from network routes
             // Look for patterns like "10.0.10.0/24 via 10.0.10.1 dev eth0"
-            const viaRouteMatch = routeOutput.match(/([0-9.]+\/\d+)\s+via\s+([0-9.]+)/);
+            const viaRouteMatch = routeOutput.match(
+              /([0-9.]+\/\d+)\s+via\s+([0-9.]+)/,
+            );
             if (viaRouteMatch) {
               gateway = viaRouteMatch[2];
             } else {
               // For directly connected networks, infer gateway from network
               // Example: "10.0.10.0/24 dev eth0 proto kernel scope link src 10.0.10.187"
-              const directRouteMatch = routeOutput.match(/([0-9.]+)\.0\/24\s+dev\s+\w+.*src\s+([0-9.]+)/);
+              const directRouteMatch = routeOutput.match(
+                /([0-9.]+)\.0\/24\s+dev\s+\w+.*src\s+([0-9.]+)/,
+              );
               if (directRouteMatch) {
                 const networkBase = directRouteMatch[1];
                 // Commonly gateway is .1 in the network
-                gateway = `${networkBase}.1`; 
+                gateway = `${networkBase}.1`;
               }
             }
           }
@@ -949,7 +1003,10 @@ export class NetworkInfoUtil {
 
       // Try to get additional interfaces from ifconfig (only if we need more info)
       try {
-        const ifconfigOutput = await this.execCommand('ifconfig 2>/dev/null', 3000);
+        const ifconfigOutput = await this.execCommand(
+          'ifconfig 2>/dev/null',
+          3000,
+        );
         const sections = ifconfigOutput.split(/\n\n+/);
 
         for (const section of sections) {
@@ -998,22 +1055,25 @@ export class NetworkInfoUtil {
 
       // Get interface details with MAC addresses
       const interfaceDetails = await this.getInterfaceDetails('termux');
-      
+
       // If we have primary IP and primary interface from ip route get, assign the IP to the correct interface
       if (primaryIp !== 'Unknown' && interfaces.length > 0) {
         const primaryInterfaceName = interfaces[0]; // First interface is the primary one from ip route get
-        const primaryInterfaceDetail = interfaceDetails.find(detail => detail.name === primaryInterfaceName);
+        const primaryInterfaceDetail = interfaceDetails.find(
+          (detail) => detail.name === primaryInterfaceName,
+        );
         if (primaryInterfaceDetail) {
           primaryInterfaceDetail.ipAddress = primaryIp;
         }
       }
-      
-      const filteredInterfaceDetails = this.filterRelevantInterfaces(interfaceDetails);
+
+      const filteredInterfaceDetails =
+        this.filterRelevantInterfaces(interfaceDetails);
 
       // Get external IP
       externalIp = (await this.getCachedExternalIp()) || 'Unknown';
 
-            // Final network info object
+      // Final network info object
 
       return {
         primaryIp,
@@ -1055,10 +1115,12 @@ export class NetworkInfoUtil {
   private static async getGatewayFromTraceroute(): Promise<string> {
     try {
       // Run traceroute and get first hop directly
-      const tracerouteOutput = (await this.execCommand(
-        'traceroute -n -w 1 -q 1 -m 1 8.8.8.8 | grep -v traceroute | head -n 1',
-        3000,
-      )).trim();
+      const tracerouteOutput = (
+        await this.execCommand(
+          'traceroute -n -w 1 -q 1 -m 1 8.8.8.8 | grep -v traceroute | head -n 1',
+          3000,
+        )
+      ).trim();
 
       // Extract first hop IP address more reliably
       const match = tracerouteOutput.match(/^\s*1\s+([0-9.]+)/);
@@ -1071,21 +1133,25 @@ export class NetworkInfoUtil {
       }
 
       // If first attempt fails, try alternative method
-      const pingOutput = (await this.execCommand(
-        'ping -c 1 8.8.8.8 | grep "^From .* Time to live exceeded"',
-        3000,
-      )).trim();
-      
+      const pingOutput = (
+        await this.execCommand(
+          'ping -c 1 8.8.8.8 | grep "^From .* Time to live exceeded"',
+          3000,
+        )
+      ).trim();
+
       const pingMatch = pingOutput.match(/From ([0-9.]+)/);
       if (pingMatch && pingMatch[1]) {
         return pingMatch[1];
       }
     } catch (error) {
       // Gateway detection failed
-      
+
       // Last resort: try to derive gateway from IP
       try {
-        const ip = (await this.execCommand('getprop dhcp.wlan0.ipaddress', 1000)).trim();
+        const ip = (
+          await this.execCommand('getprop dhcp.wlan0.ipaddress', 1000)
+        ).trim();
         if (ip) {
           const parts = ip.split('.');
           if (parts.length === 4) {
@@ -1103,20 +1169,19 @@ export class NetworkInfoUtil {
   /** ✅ Get ping latency to a target host with proper TTL caching */
   private static async getPingLatency(host: string): Promise<number> {
     const now = Date.now();
-    
+
     // Check if we can use cached value
     const cachedData = this.pingCache.get(host);
-    if (cachedData && (now - cachedData.timestamp < this.PING_CACHE_TTL)) {
+    if (cachedData && now - cachedData.timestamp < this.PING_CACHE_TTL) {
       return cachedData.value;
     }
-    
+
     try {
       if (process.platform === 'win32') {
         try {
-          const pingOutput = (await this.execCommand(
-            `ping -n 3 ${host}`,
-            5000,
-          )).trim();
+          const pingOutput = (
+            await this.execCommand(`ping -n 3 ${host}`, 5000)
+          ).trim();
 
           const match = pingOutput.match(/Average = (\d+)ms/i);
           if (match && match[1]) {
@@ -1134,43 +1199,47 @@ export class NetworkInfoUtil {
 
       // First try the standard ping command
       try {
-        const pingOutput = (await this.execCommand(
-          `ping -c 3 -W 2 ${host} 2>/dev/null | grep "avg"`,
-          5000,
-        )).trim();
-        
+        const pingOutput = (
+          await this.execCommand(
+            `ping -c 3 -W 2 ${host} 2>/dev/null | grep "avg"`,
+            5000,
+          )
+        ).trim();
+
         // Extract the avg ping time
         const match = pingOutput.match(/[0-9.]+\/([0-9.]+)\//);
-        
+
         if (match && match[1]) {
           const pingValue = parseFloat(match[1]);
-          
+
           // Update cache with timestamp
           this.pingCache.set(host, { value: pingValue, timestamp: now });
-          
+
           return pingValue;
         }
       } catch (standardPingError) {
         // Standard ping failed, continue to fallback
       }
-      
+
       // Fallback: Try to resolve hostname to IP first, then ping the IP
       try {
         // Try to resolve hostname first
         const nslookupCommand = `nslookup ${host} | grep -i address | tail -n 1 | awk '{print $2}'`;
         const ip = (await this.execCommand(nslookupCommand, 3000)).trim();
-        
+
         if (ip && ip.match(/^\d+\.\d+\.\d+\.\d+$/)) {
-          const altPingOutput = (await this.execCommand(
-            `ping -c 3 -W 2 ${ip} 2>/dev/null | grep "avg"`,
-            5000,
-          )).trim();
-          
+          const altPingOutput = (
+            await this.execCommand(
+              `ping -c 3 -W 2 ${ip} 2>/dev/null | grep "avg"`,
+              5000,
+            )
+          ).trim();
+
           // Extract ping time from alternative output
           const altMatch = altPingOutput.match(/[0-9.]+\/([0-9.]+)\//);
           if (altMatch && altMatch[1]) {
             const altPingValue = parseFloat(altMatch[1]);
-            
+
             // Update cache with timestamp
             this.pingCache.set(host, { value: altPingValue, timestamp: now });
             return altPingValue;
@@ -1179,7 +1248,7 @@ export class NetworkInfoUtil {
       } catch (fallbackError) {
         // Fallback also failed, return -1
       }
-      
+
       // Cache the failure to prevent repeated attempts
       this.pingCache.set(host, { value: -1, timestamp: now });
       return -1; // Indicates failure to measure
@@ -1191,31 +1260,35 @@ export class NetworkInfoUtil {
   }
 
   /** ✅ Get network traffic stats for an interface with improved caching */
-  private static async getNetworkTraffic(interfaceName: string): Promise<TrafficData> {
+  private static async getNetworkTraffic(
+    interfaceName: string,
+  ): Promise<TrafficData> {
     const now = Date.now();
-    
+
     // Return cached value if recent enough (within TRAFFIC_CACHE_TTL)
     const cachedStats = this.trafficCache.get(interfaceName);
-    if (cachedStats && (now - cachedStats.timestamp < this.TRAFFIC_CACHE_TTL)) {
+    if (cachedStats && now - cachedStats.timestamp < this.TRAFFIC_CACHE_TTL) {
       return cachedStats;
     }
-    
+
     // Default result with all zeros
     const result: TrafficData = {
       rxBytes: 0,
       txBytes: 0,
       rxSpeed: 0,
       txSpeed: 0,
-      timestamp: now
+      timestamp: now,
     };
-    
+
     try {
       if (process.platform === 'win32') {
         const safeName = interfaceName.replace(/'/g, "''");
-        const output = (await this.execCommand(
-          `powershell -Command "Get-NetAdapterStatistics -Name '${safeName}' | Select-Object -First 1 | ConvertTo-Json -Compress"`,
-          5000,
-        )).trim();
+        const output = (
+          await this.execCommand(
+            `powershell -Command "Get-NetAdapterStatistics -Name '${safeName}' | Select-Object -First 1 | ConvertTo-Json -Compress"`,
+            5000,
+          )
+        ).trim();
 
         if (output) {
           const stats = JSON.parse(output);
@@ -1225,8 +1298,14 @@ export class NetworkInfoUtil {
           const lastData = this.interfaceDataMap.get(interfaceName);
           if (lastData && now > lastData.timestamp) {
             const timeDiffSeconds = (now - lastData.timestamp) / 1000;
-            result.rxSpeed = Math.max(0, (rxBytes - lastData.rxBytes) / timeDiffSeconds);
-            result.txSpeed = Math.max(0, (txBytes - lastData.txBytes) / timeDiffSeconds);
+            result.rxSpeed = Math.max(
+              0,
+              (rxBytes - lastData.rxBytes) / timeDiffSeconds,
+            );
+            result.txSpeed = Math.max(
+              0,
+              (txBytes - lastData.txBytes) / timeDiffSeconds,
+            );
           }
 
           result.rxBytes = rxBytes;
@@ -1247,22 +1326,22 @@ export class NetworkInfoUtil {
       let rxBytes = 0;
       let txBytes = 0;
       let success = false;
-      
+
       // Try multiple methods to get network stats
       if (interfaceName !== 'Unknown') {
         // Check if we can use su (root)
         const hasSu = await this.isSuAvailable();
-        
+
         // Method 1: Try reading from /proc/net/dev with su if available
         try {
           // Use su -c if available, otherwise try direct access
-          const command = hasSu ? 
-            'su -c "cat /proc/net/dev" 2>/dev/null' : 
-            'cat /proc/net/dev 2>/dev/null';
-            
+          const command = hasSu
+            ? 'su -c "cat /proc/net/dev" 2>/dev/null'
+            : 'cat /proc/net/dev 2>/dev/null';
+
           const netDevContent = await this.execCommand(command, 2000);
           const lines = netDevContent.split('\n');
-          
+
           for (const line of lines) {
             if (line.includes(interfaceName)) {
               // Format: Interface: rx_bytes rx_packets ... tx_bytes tx_packets ...
@@ -1278,100 +1357,104 @@ export class NetworkInfoUtil {
         } catch {
           // Silently fail and try next method
         }
-        
+
         // Method 2: Try ifconfig for systems that support it (with su if available)
         if (!success) {
           try {
-            const command = hasSu ? 
-              `su -c "ifconfig ${interfaceName}" 2>/dev/null` : 
-              `ifconfig ${interfaceName} 2>/dev/null`;
-              
+            const command = hasSu
+              ? `su -c "ifconfig ${interfaceName}" 2>/dev/null`
+              : `ifconfig ${interfaceName} 2>/dev/null`;
+
             const ifconfigOutput = await this.execCommand(command, 3000);
-            
+
             // Different formats for different ifconfig implementations
             let rxMatch = ifconfigOutput.match(/RX packets \d+\s+bytes (\d+)/);
             let txMatch = ifconfigOutput.match(/TX packets \d+\s+bytes (\d+)/);
-            
+
             // Alternative format used on some systems
             if (!rxMatch) rxMatch = ifconfigOutput.match(/RX bytes:(\d+)/);
             if (!txMatch) txMatch = ifconfigOutput.match(/TX bytes:(\d+)/);
-            
+
             if (rxMatch && rxMatch[1]) rxBytes = parseInt(rxMatch[1], 10);
             if (txMatch && txMatch[1]) txBytes = parseInt(txMatch[1], 10);
-            
+
             if (rxBytes > 0 || txBytes > 0) success = true;
           } catch {
             // Silently fail
           }
         }
-        
+
         // Method 3: For Android/Termux with root, try dumpsys
         if (!success && hasSu && interfaceName === 'wlan0') {
           try {
-            const rxBytesStr = (await this.execCommand(
-              'su -c "dumpsys netstats | grep -E \\"iface=wlan.*NetworkStatsHistory\\" | head -1"',
-              3000,
-            )).trim();
-            
+            const rxBytesStr = (
+              await this.execCommand(
+                'su -c "dumpsys netstats | grep -E \\"iface=wlan.*NetworkStatsHistory\\" | head -1"',
+                3000,
+              )
+            ).trim();
+
             const rxBytesMatch = rxBytesStr.match(/rxBytes=(\d+)/);
             const txBytesMatch = rxBytesStr.match(/txBytes=(\d+)/);
-            
-            if (rxBytesMatch && rxBytesMatch[1]) rxBytes = parseInt(rxBytesMatch[1], 10);
-            if (txBytesMatch && txBytesMatch[1]) txBytes = parseInt(txBytesMatch[1], 10);
-            
+
+            if (rxBytesMatch && rxBytesMatch[1])
+              rxBytes = parseInt(rxBytesMatch[1], 10);
+            if (txBytesMatch && txBytesMatch[1])
+              txBytes = parseInt(txBytesMatch[1], 10);
+
             if (rxBytes > 0 || txBytes > 0) success = true;
           } catch {
             // Silently fail
           }
         }
       }
-      
+
       // Calculate speeds if we have previous values for this interface
       let rxSpeed = 0;
       let txSpeed = 0;
-      
+
       const prevData = this.interfaceDataMap.get(interfaceName);
-      if (prevData && prevData.timestamp > 0 && (now - prevData.timestamp) > 0) {
+      if (prevData && prevData.timestamp > 0 && now - prevData.timestamp > 0) {
         const timeDiffSecs = (now - prevData.timestamp) / 1000;
         rxSpeed = Math.max(0, rxBytes - prevData.rxBytes) / timeDiffSecs;
         txSpeed = Math.max(0, txBytes - prevData.txBytes) / timeDiffSecs;
       }
-      
+
       // Update previous values for next calculation
       this.interfaceDataMap.set(interfaceName, {
         rxBytes,
         txBytes,
-        timestamp: now
+        timestamp: now,
       });
-      
+
       // Limit the size of interfaceDataMap to prevent memory growth
       if (this.interfaceDataMap.size > this.MAX_INTERFACES) {
         // Find oldest entry
         let oldestKey = interfaceName;
         let oldestTimestamp = now;
-        
+
         this.interfaceDataMap.forEach((data, key) => {
           if (data.timestamp < oldestTimestamp) {
             oldestTimestamp = data.timestamp;
             oldestKey = key;
           }
         });
-        
+
         // Delete oldest entry
         if (oldestKey !== interfaceName) {
           this.interfaceDataMap.delete(oldestKey);
         }
       }
-      
+
       // Update result
       result.rxBytes = rxBytes;
       result.txBytes = txBytes;
       result.rxSpeed = Math.round(rxSpeed);
       result.txSpeed = Math.round(txSpeed);
-      
+
       // Cache the result
       this.trafficCache.set(interfaceName, result);
-      
+
       return result;
     } catch {
       // Return default values on any error
@@ -1382,11 +1465,15 @@ export class NetworkInfoUtil {
   /** ✅ Check if we can use su (root) */
   private static async isSuAvailable(): Promise<boolean> {
     try {
-      const result = await this.execCommand('su -c "echo test" 2>/dev/null', 1000);
+      const result = await this.execCommand(
+        'su -c "echo test" 2>/dev/null',
+        1000,
+      );
       return result.includes('test');
     } catch {
       return false;
-    }  }
+    }
+  }
 
   /**
    * Get external IP with caching to prevent frequent API calls
@@ -1395,48 +1482,51 @@ export class NetworkInfoUtil {
    */
   private static async getCachedExternalIp(): Promise<string> {
     const now = Date.now();
-    
+
     // Check if cache is valid
-    if (this.externalIpCache && 
-        this.externalIpCache.ip !== 'Unknown' && 
-        (now - this.externalIpCache.timestamp) < this.EXTERNAL_IP_CACHE_TTL) {
+    if (
+      this.externalIpCache &&
+      this.externalIpCache.ip !== 'Unknown' &&
+      now - this.externalIpCache.timestamp < this.EXTERNAL_IP_CACHE_TTL
+    ) {
       return this.externalIpCache.ip;
     }
-    
+
     // Get fresh external IP
     try {
       const urls = [
         'https://api.ipify.org',
         'https://ifconfig.me',
-        'https://icanhazip.com'
+        'https://icanhazip.com',
       ];
-      
+
       // Try each URL with retries
       for (const url of urls) {
-        try {          // Use timeout to prevent hanging
+        try {
+          // Use timeout to prevent hanging
           let retries = 0;
           let lastError: Error | null = null;
-          
+
           while (retries < NETWORK_CONSTANTS.MAX_RETRIES) {
             try {
               // Use timeout to prevent hanging
               const result = (await this.safeHttpGet(url, 5000)).trim();
-              
+
               if (result && result.match(/^\d+\.\d+\.\d+\.\d+$/)) {
                 // Update cache
-                this.externalIpCache = { 
+                this.externalIpCache = {
                   ip: result,
-                  timestamp: now
+                  timestamp: now,
                 };
                 return result;
               }
-              
+
               // If result doesn't match IP format, try next attempt
               break;
             } catch (err) {
               lastError = err as Error;
               retries++;
-              
+
               // Wait before retry (except on last attempt)
               if (retries < NETWORK_CONSTANTS.MAX_RETRIES) {
                 // Sleep using a setTimeout-like approach that works synchronously
@@ -1444,29 +1534,27 @@ export class NetworkInfoUtil {
               }
             }
           }
-            // Log the error if we failed after all retries
+          // Log the error if we failed after all retries
           if (lastError) {
             // Failed to get IP after all retries
           }
-        } catch (urlError) {
-          const error = urlError as Error;
+        } catch {
           continue;
         }
       }
-    } catch (error) {
-      const err = error as Error;
+    } catch {
       // External IP detection failed
     }
-    
+
     // Default to previous cached value or Unknown
     const fallbackIp = this.externalIpCache?.ip || 'Unknown';
-    
+
     // Update cache timestamp to prevent immediate retry
-    this.externalIpCache = { 
+    this.externalIpCache = {
       ip: fallbackIp,
-      timestamp: now
+      timestamp: now,
     };
-    
+
     return fallbackIp;
   }
 
@@ -1477,43 +1565,54 @@ export class NetworkInfoUtil {
    * @param requestId Optional ID for tracking/cancelling requests
    * @returns Promise that resolves to the response text
    */
-  private static safeHttpGet(url: string, timeoutMs: number = 5000, requestId?: string): Promise<string> {
+  private static safeHttpGet(
+    url: string,
+    timeoutMs: number = 5000,
+    requestId?: string,
+  ): Promise<string> {
     return new Promise((resolve, reject) => {
       const controller = new AbortController();
-      const reqId = requestId || `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-      
+      const reqId =
+        requestId ||
+        `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
       // Set timeout to abort the request
       const timeoutHandle = setTimeout(() => {
         controller.abort();
         reject(new Error(`Request timeout after ${timeoutMs}ms`));
       }, timeoutMs);
-      
+
       // Keep track of the request to allow cleanup
-      const requestPromise = fetch(url, { 
+      const requestPromise = fetch(url, {
         signal: controller.signal,
         method: 'GET',
-      }).then(async response => {
-        clearTimeout(timeoutHandle);
-        if (!response.ok) {
-          throw new Error(`HTTP error: ${response.status} ${response.statusText}`);
-        }
-        return response.text();
-      }).catch(error => {
-        clearTimeout(timeoutHandle);
-        throw error;
-      }).finally(() => {
-        // Clean up the request entry
-        if (this.activeRequests[reqId]) {
-          delete this.activeRequests[reqId];
-        }
-      });
-      
+      })
+        .then(async (response) => {
+          clearTimeout(timeoutHandle);
+          if (!response.ok) {
+            throw new Error(
+              `HTTP error: ${response.status} ${response.statusText}`,
+            );
+          }
+          return response.text();
+        })
+        .catch((error) => {
+          clearTimeout(timeoutHandle);
+          throw error;
+        })
+        .finally(() => {
+          // Clean up the request entry
+          if (this.activeRequests[reqId]) {
+            delete this.activeRequests[reqId];
+          }
+        });
+
       // Store the request for potential cancellation
       this.activeRequests[reqId] = {
         promise: requestPromise,
-        controller
+        controller,
       };
-      
+
       // Return the result
       requestPromise.then(resolve).catch(reject);
     });
@@ -1529,9 +1628,9 @@ export class NetworkInfoUtil {
     this.trafficCache = new LRUCache<string, TrafficData>(10);
     this.interfaceDataMap.clear();
     this.externalIpCache = null;
-    
+
     // Cancel any pending timeouts
-    Object.values(this.activeRequests).forEach(request => {
+    Object.values(this.activeRequests).forEach((request) => {
       request.controller.abort();
     });
     this.activeRequests = {};

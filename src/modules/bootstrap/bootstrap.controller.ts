@@ -14,7 +14,7 @@ export class BootstrapController {
   /** ✅ Manually restart bootstrap (optional) */
   @Post('restart')
   async restartBootstrap() {
-    await this.bootstrapService.onModuleInit();  // Manually re-run bootstrap
+    await this.bootstrapService.onModuleInit(); // Manually re-run bootstrap
     return { message: 'Bootstrap restarted successfully.' };
   }
 }

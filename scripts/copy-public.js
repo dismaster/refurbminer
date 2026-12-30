@@ -18,13 +18,13 @@ function copyDirectory(srcDir, destDir) {
 
     // Read all files/directories in source
     const items = fs.readdirSync(srcDir);
-    
+
     for (const item of items) {
       const srcPath = path.join(srcDir, item);
       const destPath = path.join(destDir, item);
-      
+
       const stats = fs.statSync(srcPath);
-      
+
       if (stats.isDirectory()) {
         // Recursively copy subdirectories
         copyDirectory(srcPath, destPath);

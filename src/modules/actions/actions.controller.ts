@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, BadRequestException } from '@nestjs/common';
+import { Controller, Post, BadRequestException } from '@nestjs/common';
 import { ActionsService } from './actions.service';
 import { ConfigService } from '../config/config.service';
 
@@ -17,19 +17,21 @@ export class ActionsController {
     await this.actionsService.checkForPendingActions();
     return { success: true, message: 'Action check triggered' };
   }
-  
+
   /**
    * Manually trigger miner restart
    */
   @Post('restart-miner')
   async restartMiner() {
     if (await this.configService.getBenchmarkFlag()) {
-      throw new BadRequestException('Cannot restart miner during benchmark mode');
+      throw new BadRequestException(
+        'Cannot restart miner during benchmark mode',
+      );
     }
     await this.actionsService.restartMiner();
     return { success: true, message: 'Miner restart initiated' };
   }
-  
+
   /**
    * Manually trigger config reload
    */
@@ -38,7 +40,7 @@ export class ActionsController {
     await this.actionsService.reloadConfig();
     return { success: true, message: 'Config reload initiated' };
   }
-  
+
   /**
    * Manually stop mining
    */
@@ -50,14 +52,16 @@ export class ActionsController {
     await this.actionsService.stopMining();
     return { success: true, message: 'Mining stopped' };
   }
-  
+
   /**
    * Manually start mining
    */
   @Post('start')
   async startMining() {
     if (await this.configService.getBenchmarkFlag()) {
-      throw new BadRequestException('Cannot start mining during benchmark mode');
+      throw new BadRequestException(
+        'Cannot start mining during benchmark mode',
+      );
     }
     await this.actionsService.startMining();
     return { success: true, message: 'Mining started' };

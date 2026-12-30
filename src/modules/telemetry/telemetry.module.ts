@@ -26,7 +26,7 @@ import { StorageInfoUtil } from './utils/hardware/storage-info.util';
     FlightsheetModule,
     ApiCommunicationModule,
     MinerManagerModule,
-    OsDetectionModule
+    OsDetectionModule,
   ],
   controllers: [TelemetryController],
   providers: [
@@ -39,9 +39,9 @@ import { StorageInfoUtil } from './utils/hardware/storage-info.util';
     MinerPoolUtil,
     MinerThreadsUtil,
     MemoryInfoUtil,
-    StorageInfoUtil
+    StorageInfoUtil,
   ],
   //exports: [TelemetryService]
-  exports: [EnhancedTelemetryService]
+  exports: [EnhancedTelemetryService],
 })
 export class TelemetryModule {}

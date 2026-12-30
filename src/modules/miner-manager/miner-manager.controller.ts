@@ -75,12 +75,14 @@ export class MinerManagerController {
   async getHealthStatus() {
     const isRunning = await this.minerManagerService.isMinerRunningAsync();
     const shouldBeMining = await this.minerManagerService.shouldBeMining();
-    
+
     if (!isRunning) {
       return {
         status: 'stopped',
         healthy: !shouldBeMining,
-        message: shouldBeMining ? 'Miner should be running but is stopped' : 'Miner is stopped as expected',
+        message: shouldBeMining
+          ? 'Miner should be running but is stopped'
+          : 'Miner is stopped as expected',
       };
     }
 
@@ -88,7 +90,7 @@ export class MinerManagerController {
     try {
       const output = await this.getMinerOutput();
       const healthStatus = this.assessMinerHealth(output);
-      
+
       return {
         status: 'running',
         healthy: healthStatus.healthy,
@@ -126,37 +128,37 @@ export class MinerManagerController {
 
   private async getMinerOutput(): Promise<string> {
     const hardcopyFile = `storage/miner-health-${Date.now()}.txt`;
-    
+
     try {
       // Ensure storage directory exists
       await this.ensureStorageDirectory();
-      
+
       // Create hardcopy of screen session with timeout
       await execAsync(`screen -S miner-session -X hardcopy ${hardcopyFile}`, {
         timeout: 10000,
       });
-      
+
       // Wait for file to be written
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      
+
       if (await this.fileExists(hardcopyFile)) {
         const output = await fs.promises.readFile(hardcopyFile, 'utf8');
         await this.safeUnlink(hardcopyFile);
         return output;
       }
-      
+
       // If hardcopy file doesn't exist, try alternative method
       try {
         // Use a temporary file instead of /dev/stdout for better compatibility
         const tempFile = `storage/temp-output-${Date.now()}.txt`;
-        
+
         await execAsync(`screen -S miner-session -X hardcopy ${tempFile}`, {
           timeout: 5000,
         });
-        
+
         // Wait for file to be written
         await new Promise((resolve) => setTimeout(resolve, 500));
-        
+
         if (await this.fileExists(tempFile)) {
           const output = await fs.promises.readFile(tempFile, 'utf8');
           await this.safeUnlink(tempFile);
@@ -165,7 +167,7 @@ export class MinerManagerController {
       } catch {
         // Fall through to return error message
       }
-      
+
       return 'Unable to capture miner output - screen session may not be responsive';
     } catch (error) {
       return `Error capturing output: ${error instanceof Error ? error.message : String(error)}`;
@@ -191,10 +193,10 @@ export class MinerManagerController {
     connectionStatus: string;
   } {
     const lines = output.split('\n');
-    
+
     // Detect miner software from output
     const minerSoftware = this.detectMinerFromOutput(output) ?? undefined;
-    
+
     // Get miner-specific error patterns
     const errorPatterns = this.getErrorPatterns(minerSoftware);
 
@@ -204,7 +206,7 @@ export class MinerManagerController {
 
     // Check recent lines for errors and activity
     const recentLines = lines.slice(-20);
-    
+
     for (const line of recentLines) {
       // Check for errors
       for (const pattern of errorPatterns) {
@@ -238,7 +240,11 @@ export class MinerManagerController {
       }
 
       // Check connection status using miner-specific patterns
-      connectionStatus = this.getConnectionStatus(line, minerSoftware, connectionStatus);
+      connectionStatus = this.getConnectionStatus(
+        line,
+        minerSoftware,
+        connectionStatus,
+      );
     }
 
     // Determine health status
@@ -250,7 +256,8 @@ export class MinerManagerController {
       message = `${minerSoftware || 'Miner'} has connection or error issues`;
     } else if (lastActivity) {
       const timeSinceActivity = Date.now() - lastActivity.getTime();
-      if (timeSinceActivity > 5 * 60 * 1000) { // 5 minutes
+      if (timeSinceActivity > 5 * 60 * 1000) {
+        // 5 minutes
         healthy = false;
         message = `No recent ${minerSoftware || 'mining'} activity detected`;
       }
@@ -277,7 +284,7 @@ export class MinerManagerController {
     ) {
       return 'xmrig';
     }
-    
+
     // CCMiner patterns
     if (
       output.includes('ccminer') ||
@@ -287,7 +294,7 @@ export class MinerManagerController {
     ) {
       return 'ccminer';
     }
-    
+
     return null;
   }
 
@@ -357,7 +364,10 @@ export class MinerManagerController {
         return 'connected';
       } else if (line.includes('accepted') && line.includes('yes!')) {
         return 'mining';
-      } else if (line.includes('connection interrupted') || line.includes('disconnected')) {
+      } else if (
+        line.includes('connection interrupted') ||
+        line.includes('disconnected')
+      ) {
         return 'disconnected';
       }
     } else if (minerSoftware === 'xmrig') {
@@ -369,7 +379,10 @@ export class MinerManagerController {
         line.includes('H/s')
       ) {
         return 'mining';
-      } else if (line.includes('connection interrupted') || line.includes('disconnected')) {
+      } else if (
+        line.includes('connection interrupted') ||
+        line.includes('disconnected')
+      ) {
         return 'disconnected';
       }
     } else {
@@ -383,7 +396,10 @@ export class MinerManagerController {
         line.includes('H/s')
       ) {
         return 'mining';
-      } else if (line.includes('connection interrupted') || line.includes('disconnected')) {
+      } else if (
+        line.includes('connection interrupted') ||
+        line.includes('disconnected')
+      ) {
         return 'disconnected';
       }
     }

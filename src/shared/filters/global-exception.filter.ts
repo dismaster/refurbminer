@@ -33,7 +33,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       stack ? { stack } : undefined,
     );
 
-    if (response && typeof response.status === 'function' && !response.headersSent) {
+    if (
+      response &&
+      typeof response.status === 'function' &&
+      !response.headersSent
+    ) {
       response.status(status).json({
         statusCode: status,
         timestamp: new Date().toISOString(),

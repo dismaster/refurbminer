@@ -4,10 +4,7 @@ import { TelemetryModule } from '../telemetry/telemetry.module';
 import { ConfigModule } from '../config/config.module';
 
 @Module({
-  imports: [
-    TelemetryModule,
-    ConfigModule
-  ],
+  imports: [TelemetryModule, ConfigModule],
   controllers: [WebController],
 })
 export class WebModule {}

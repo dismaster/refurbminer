@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param } from '@nestjs/common';
 import { ApiCommunicationService } from './api-communication.service';
 
 @Controller('api')
@@ -30,6 +30,10 @@ export class ApiCommunicationController {
     @Param('actionId') actionId: string,
     @Body() body: { status: string; error?: string },
   ) {
-    return this.apiService.updateMinerActionStatus(actionId, body.status, body.error);
+    return this.apiService.updateMinerActionStatus(
+      actionId,
+      body.status,
+      body.error,
+    );
   }
 }

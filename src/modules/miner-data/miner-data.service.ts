@@ -123,7 +123,10 @@ export class MinerDataService implements OnModuleInit, OnApplicationShutdown {
         '✅ Telemetry successfully sent to API.',
         'INFO',
         'miner-data',
-        { minerId: this.minerId, lastTelemetrySentAt: this.lastTelemetrySentAt },
+        {
+          minerId: this.minerId,
+          lastTelemetrySentAt: this.lastTelemetrySentAt,
+        },
       );
     } catch (error) {
       // Enhanced error logging
@@ -135,11 +138,11 @@ export class MinerDataService implements OnModuleInit, OnApplicationShutdown {
 
       // Check connection with timeout protection
       try {
-        const response = (await withTimeout(
+        const response = await withTimeout(
           fetch(this.apiService.getApiUrl()),
           5000,
           'API connection check timeout after 5 seconds',
-        )) as Response;
+        );
 
         if (!response.ok) {
           this.loggingService.log(

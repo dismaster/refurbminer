@@ -1,5 +1,5 @@
 /**
- * Helper functions for error handling and retry mechanisms 
+ * Helper functions for error handling and retry mechanisms
  * for the Refurbminer application.
  */
 
@@ -15,23 +15,24 @@ export function safeExecute<T>(
   operation: () => T,
   fallbackValue: T,
   operationName: string = 'operation',
-  logger?: (message: string, level: string, context: string) => void
+  logger?: (message: string, level: string, context: string) => void,
 ): T {
   try {
     return operation();
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
+
     if (logger) {
       logger(
         `❌ Failed to execute ${operationName}: ${errorMessage}`,
         'ERROR',
-        'telemetry'
+        'telemetry',
       );
     } else {
       console.error(`Failed to execute ${operationName}: ${errorMessage}`);
     }
-    
+
     return fallbackValue;
   }
 }
@@ -52,47 +53,50 @@ export async function safeExecuteAsync<T>(
   operationName: string = 'operation',
   maxRetries: number = 3,
   retryDelay: number = 1000,
-  logger?: (message: string, level: string, context: string) => void
+  logger?: (message: string, level: string, context: string) => void,
 ): Promise<T> {
   let retries = 0;
-  
+
   while (retries <= maxRetries) {
     try {
       return await operation();
     } catch (error) {
       retries++;
-      
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
       const logLevel = retries >= maxRetries ? 'ERROR' : 'WARN';
-      
+
       if (logger) {
         logger(
           `❌ Failed to execute ${operationName} (attempt ${retries}/${maxRetries + 1}): ${errorMessage}`,
           logLevel,
-          'telemetry'
+          'telemetry',
         );
       } else {
         console[logLevel === 'ERROR' ? 'error' : 'warn'](
-          `Failed to execute ${operationName} (attempt ${retries}/${maxRetries + 1}): ${errorMessage}`
+          `Failed to execute ${operationName} (attempt ${retries}/${maxRetries + 1}): ${errorMessage}`,
         );
       }
-      
+
       // If we have more retries, wait before next attempt
       if (retries <= maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
+        await new Promise((resolve) => setTimeout(resolve, retryDelay));
       }
     }
   }
-  
+
   if (logger) {
     logger(
       `🔄 Using fallback value for ${operationName} after ${maxRetries + 1} failed attempts`,
       'WARN',
-      'telemetry'
+      'telemetry',
     );
   } else {
-    console.warn(`Using fallback value for ${operationName} after ${maxRetries + 1} failed attempts`);
+    console.warn(
+      `Using fallback value for ${operationName} after ${maxRetries + 1} failed attempts`,
+    );
   }
-  
+
   return fallbackValue;
 }

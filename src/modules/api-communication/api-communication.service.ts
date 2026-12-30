@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  HttpException,
-  HttpStatus,
-} from '@nestjs/common';
+import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
@@ -19,7 +15,10 @@ export class ApiCommunicationService {
   private readonly DEFAULT_RETRY_DELAY = 1000;
   private readonly CIRCUIT_FAILURE_THRESHOLD = 3;
   private readonly CIRCUIT_COOLDOWN_MS = 30000;
-  private breakerState = new Map<string, { failures: number; openUntil?: number }>();
+  private breakerState = new Map<
+    string,
+    { failures: number; openUntil?: number }
+  >();
 
   constructor(
     private readonly httpService: HttpService,
@@ -45,7 +44,9 @@ export class ApiCommunicationService {
 
     const state = this.breakerState.get(context) ?? { failures: 0 };
     if (state.openUntil && Date.now() < state.openUntil) {
-      throw new Error(`Circuit open for ${context} until ${new Date(state.openUntil).toISOString()}`);
+      throw new Error(
+        `Circuit open for ${context} until ${new Date(state.openUntil).toISOString()}`,
+      );
     }
 
     while (attempt <= retries) {
@@ -57,11 +58,14 @@ export class ApiCommunicationService {
         lastError = error;
         attempt++;
 
-        const updatedFailures = (this.breakerState.get(context)?.failures ?? state.failures) + 1;
+        const updatedFailures =
+          (this.breakerState.get(context)?.failures ?? state.failures) + 1;
         const shouldOpen = updatedFailures >= this.CIRCUIT_FAILURE_THRESHOLD;
         this.breakerState.set(context, {
           failures: updatedFailures,
-          openUntil: shouldOpen ? Date.now() + this.CIRCUIT_COOLDOWN_MS : undefined,
+          openUntil: shouldOpen
+            ? Date.now() + this.CIRCUIT_COOLDOWN_MS
+            : undefined,
         });
 
         if (shouldOpen) {
@@ -498,7 +502,10 @@ export class ApiCommunicationService {
       // Try reading from a config file as fallback
       try {
         await fs.promises.access('config/rig-token.txt');
-        const token = await fs.promises.readFile('config/rig-token.txt', 'utf8');
+        const token = await fs.promises.readFile(
+          'config/rig-token.txt',
+          'utf8',
+        );
         return token.trim();
       } catch {
         // Ignore missing token file

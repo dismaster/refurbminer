@@ -25,16 +25,7 @@ const MAX_LOG_ROTATIONS = 3;
 const DEFAULT_LOG_LEVEL = 'INFO';
 
 // Log levels for backend sending
-const LOG_LEVELS = {
-  ERROR: 0,
-  WARN: 1,
-  INFO: 2,
-  DEBUG: 3,
-  SUCCESS: 4,
-  VERBOSE: 5
-} as const;
-
-type LogLevel = keyof typeof LOG_LEVELS;
+type LogLevel = 'ERROR' | 'WARN' | 'INFO' | 'DEBUG' | 'SUCCESS' | 'VERBOSE';
 
 interface PendingLog {
   message: string;
@@ -49,11 +40,11 @@ interface PendingLog {
 export class LoggingService implements OnApplicationShutdown {
   private logLevel: string;
   private logToConsole: boolean;
-  
+
   // Rate limiting for debug logs to prevent I/O overload
   private logCache = new Map<string, number>();
   private readonly LOG_RATE_LIMIT = 30000; // 30 seconds for duplicate debug logs
-  
+
   // In-memory buffer for batch writes
   private logBuffer: string[] = [];
   private bufferTimer?: NodeJS.Timeout;
@@ -78,12 +69,16 @@ export class LoggingService implements OnApplicationShutdown {
   private configService?: ConfigService;
 
   constructor(private readonly moduleRef: ModuleRef) {
-    this.logLevel = (process.env.LOG_LEVEL || DEFAULT_LOG_LEVEL).toUpperCase().trim();
+    this.logLevel = (process.env.LOG_LEVEL || DEFAULT_LOG_LEVEL)
+      .toUpperCase()
+      .trim();
     this.logToConsole = process.env.LOG_TO_CONSOLE === 'true';
-    
+
     // Backend logging configuration
     this.sendToBackend = process.env.SEND_LOGS_TO_BACKEND === 'true';
-    this.backendLogLevel = (process.env.BACKEND_LOG_LEVEL || 'WARN').toUpperCase().trim();
+    this.backendLogLevel = (process.env.BACKEND_LOG_LEVEL || 'WARN')
+      .toUpperCase()
+      .trim();
 
     void this.ensureLogFileExists();
   }
@@ -102,7 +97,9 @@ export class LoggingService implements OnApplicationShutdown {
         // Resolve by string token (not the class) so this file doesn't need a
         // runtime import of ApiCommunicationService — that would recreate the
         // circular require chain.
-        this.apiService = this.moduleRef.get('ApiCommunicationService', { strict: false });
+        this.apiService = this.moduleRef.get('ApiCommunicationService', {
+          strict: false,
+        });
       } catch {
         return undefined;
       }
@@ -113,7 +110,9 @@ export class LoggingService implements OnApplicationShutdown {
   private getConfigService(): ConfigService | undefined {
     if (!this.configService) {
       try {
-        this.configService = this.moduleRef.get('ConfigService', { strict: false });
+        this.configService = this.moduleRef.get('ConfigService', {
+          strict: false,
+        });
       } catch {
         return undefined;
       }
@@ -140,7 +139,12 @@ export class LoggingService implements OnApplicationShutdown {
   }
 
   /** ✅ Log message with level & module name */
-  log(message: string, level: string = 'INFO', module: string = 'General', metadata?: Record<string, any>): void {
+  log(
+    message: string,
+    level: string = 'INFO',
+    module: string = 'General',
+    metadata?: Record<string, any>,
+  ): void {
     const levels = ['ERROR', 'WARN', 'INFO', 'DEBUG', 'VERBOSE', 'SUCCESS'];
     const normalizedLevel = level.toUpperCase();
     const currentLevelIndex = levels.indexOf(this.logLevel);
@@ -169,7 +173,9 @@ export class LoggingService implements OnApplicationShutdown {
     }
 
     const timestamp = new Date();
-    const metadataSuffix = metadata ? ` | meta=${JSON.stringify(metadata)}` : '';
+    const metadataSuffix = metadata
+      ? ` | meta=${JSON.stringify(metadata)}`
+      : '';
     const logEntry = `${timestamp.toISOString()} [${normalizedLevel}] [${module}] ${message}${metadataSuffix}`;
 
     // Add to buffer for batch write
@@ -195,23 +201,43 @@ export class LoggingService implements OnApplicationShutdown {
   /**
    * Enhanced log methods with metadata support
    */
-  error(message: string, module: string = 'General', metadata?: Record<string, any>): void {
+  error(
+    message: string,
+    module: string = 'General',
+    metadata?: Record<string, any>,
+  ): void {
     this.log(message, 'ERROR', module, metadata);
   }
 
-  warn(message: string, module: string = 'General', metadata?: Record<string, any>): void {
+  warn(
+    message: string,
+    module: string = 'General',
+    metadata?: Record<string, any>,
+  ): void {
     this.log(message, 'WARN', module, metadata);
   }
 
-  info(message: string, module: string = 'General', metadata?: Record<string, any>): void {
+  info(
+    message: string,
+    module: string = 'General',
+    metadata?: Record<string, any>,
+  ): void {
     this.log(message, 'INFO', module, metadata);
   }
 
-  debug(message: string, module: string = 'General', metadata?: Record<string, any>): void {
+  debug(
+    message: string,
+    module: string = 'General',
+    metadata?: Record<string, any>,
+  ): void {
     this.log(message, 'DEBUG', module, metadata);
   }
 
-  success(message: string, module: string = 'General', metadata?: Record<string, any>): void {
+  success(
+    message: string,
+    module: string = 'General',
+    metadata?: Record<string, any>,
+  ): void {
     this.log(message, 'SUCCESS', module, metadata);
   }
 
@@ -324,7 +350,11 @@ export class LoggingService implements OnApplicationShutdown {
       // Silently ignore console write errors (e.g., during shutdown or when stdout is closed)
       // This prevents cascading errors during graceful shutdown when update process is running
       const errorMsg = error instanceof Error ? error.message : String(error);
-      if (!errorMsg.includes('EIO') && !errorMsg.includes('EPIPE') && !errorMsg.includes('EBADF')) {
+      if (
+        !errorMsg.includes('EIO') &&
+        !errorMsg.includes('EPIPE') &&
+        !errorMsg.includes('EBADF')
+      ) {
         // Only ignore I/O related errors, re-throw others if needed
         // But for shutdown scenarios, it's better to fail silently than crash
       }
@@ -352,7 +382,7 @@ export class LoggingService implements OnApplicationShutdown {
     if (this.bufferTimer) {
       clearTimeout(this.bufferTimer);
     }
-    
+
     // Send any pending backend logs
     await this.flushBackendLogs();
     if (this.backendSendTimer) {
@@ -374,21 +404,23 @@ export class LoggingService implements OnApplicationShutdown {
     if (this.backendLogLevel.includes(',')) {
       const allowedLevels = this.backendLogLevel
         .split(',')
-        .map(l => l.trim().toUpperCase())
-        .filter(l => l.length > 0);
+        .map((l) => l.trim().toUpperCase())
+        .filter((l) => l.length > 0);
       return allowedLevels.includes(level.toUpperCase());
     }
-    
+
     // Traditional hierarchical mode
     const backendLevels = ['ERROR', 'WARN', 'INFO', 'DEBUG', 'SUCCESS'];
-    const backendLevelIndex = backendLevels.indexOf(this.backendLogLevel.toUpperCase());
+    const backendLevelIndex = backendLevels.indexOf(
+      this.backendLogLevel.toUpperCase(),
+    );
     const messageLevelIndex = backendLevels.indexOf(level.toUpperCase());
-    
+
     // If backendLogLevel is not found, default to ERROR only
     if (backendLevelIndex === -1) {
       return level.toUpperCase() === 'ERROR';
     }
-    
+
     return messageLevelIndex <= backendLevelIndex;
   }
 
@@ -406,14 +438,14 @@ export class LoggingService implements OnApplicationShutdown {
 
     // Send immediately for critical levels
     if (this.IMMEDIATE_SEND_LEVELS.includes(logData.level)) {
-      this.flushBackendLogs();
+      void this.flushBackendLogs();
     } else {
       // Batch send for other levels
       if (this.pendingLogs.length >= this.BACKEND_BATCH_SIZE) {
-        this.flushBackendLogs();
+        void this.flushBackendLogs();
       } else if (!this.backendSendTimer) {
         this.backendSendTimer = setTimeout(() => {
-          this.flushBackendLogs();
+          void this.flushBackendLogs();
         }, this.BACKEND_BATCH_TIMEOUT);
       }
     }
@@ -470,7 +502,10 @@ export class LoggingService implements OnApplicationShutdown {
   /**
    * Send individual log to backend using existing error endpoint
    */
-  private async sendLogToBackend(minerId: string, logData: PendingLog): Promise<void> {
+  private async sendLogToBackend(
+    minerId: string,
+    logData: PendingLog,
+  ): Promise<void> {
     try {
       const additionalInfo = {
         level: logData.level.toLowerCase(),
@@ -487,7 +522,7 @@ export class LoggingService implements OnApplicationShutdown {
           minerId,
           logData.message,
           logData.stack || 'No stack trace',
-          additionalInfo
+          additionalInfo,
         ),
         10000,
         'Log API call timeout after 10 seconds',

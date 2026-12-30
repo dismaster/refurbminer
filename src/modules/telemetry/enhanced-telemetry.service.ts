@@ -95,11 +95,18 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  private async writeJsonAtomic(
+    filePath: string,
+    data: unknown,
+  ): Promise<void> {
     this.writeQueue = this.writeQueue
       .then(async () => {
         const tempPath = `${filePath}.tmp`;
-        await fs.promises.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
+        await fs.promises.writeFile(
+          tempPath,
+          JSON.stringify(data, null, 2),
+          'utf8',
+        );
         await fs.promises.rename(tempPath, filePath);
       })
       .catch((error) => {
@@ -413,7 +420,14 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       );
 
       // Wait for all async operations to complete with proper error handling
-      const [minerSummary, poolStats, threadPerformance, deviceInfo, battery, network] = await Promise.all([
+      const [
+        minerSummary,
+        poolStats,
+        threadPerformance,
+        deviceInfo,
+        battery,
+        network,
+      ] = await Promise.all([
         minerSummaryPromise,
         poolStatsPromise,
         threadPerformancePromise,
@@ -425,18 +439,20 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       // Update the CPU model info with hashrates from threads with error handling
       if (deviceInfo.cpuModel && deviceInfo.cpuModel.length > 0) {
         try {
-          deviceInfo.cpuModel = deviceInfo.cpuModel.map((cpu: any, index: number) => {
-            // Find matching thread data by coreId
-            const threadData = threadPerformance.find(
-              (t) => t.coreId === cpu.coreId,
-            ) ||
-              threadPerformance[index] || { hashrate: 0 };
+          deviceInfo.cpuModel = deviceInfo.cpuModel.map(
+            (cpu: any, index: number) => {
+              // Find matching thread data by coreId
+              const threadData = threadPerformance.find(
+                (t) => t.coreId === cpu.coreId,
+              ) ||
+                threadPerformance[index] || { hashrate: 0 };
 
-            return {
-              ...cpu,
-              hashrate: threadData.hashrate || 0,
-            };
-          });
+              return {
+                ...cpu,
+                hashrate: threadData.hashrate || 0,
+              };
+            },
+          );
         } catch (err) {
           this.loggingService.log(
             `⚠️ Error updating CPU model with thread performance: ${err instanceof Error ? err.message : 'Unknown error'}`,
@@ -545,7 +561,10 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
   async getTelemetrySnapshot(): Promise<TelemetryData | null> {
     try {
       await fs.promises.access(this.telemetryFilePath);
-      const rawData = await fs.promises.readFile(this.telemetryFilePath, 'utf8');
+      const rawData = await fs.promises.readFile(
+        this.telemetryFilePath,
+        'utf8',
+      );
       const parsed = JSON.parse(rawData) as TelemetryData;
       if (this.validateTelemetryStructure(parsed)) {
         const telemetry = parsed ?? null;
@@ -619,9 +638,18 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       return false;
     }
 
-    const objectFields = ['minerSoftware', 'pool', 'deviceInfo', 'network', 'battery'];
+    const objectFields = [
+      'minerSoftware',
+      'pool',
+      'deviceInfo',
+      'network',
+      'battery',
+    ];
     for (const field of objectFields) {
-      if (data[field] !== undefined && (typeof data[field] !== 'object' || data[field] === null)) {
+      if (
+        data[field] !== undefined &&
+        (typeof data[field] !== 'object' || data[field] === null)
+      ) {
         return false;
       }
     }
@@ -637,7 +665,10 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
         return null;
       }
 
-      const rawData = await fs.promises.readFile(this.telemetryFilePath, 'utf8');
+      const rawData = await fs.promises.readFile(
+        this.telemetryFilePath,
+        'utf8',
+      );
 
       try {
         // Try to parse and validate the JSON
@@ -675,7 +706,6 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
 
         return emptyTelemetry;
       }
-      
     } catch (error) {
       this.loggingService.log(
         `⚠️ Failed to read previous telemetry: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -832,11 +862,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
           .then(() => true)
           .catch(() => false)
       ) {
-        const data = (await withTimeout(
+        const data = await withTimeout(
           fs.promises.readFile(this.historyFilePath, 'utf8'),
           10000,
           'File read timeout after 10 seconds',
-        )) as string;
+        );
 
         try {
           // Try to parse the data
@@ -1017,11 +1047,11 @@ export class EnhancedTelemetryService implements OnModuleInit, OnModuleDestroy {
       // Check if we created a backup in the last 5 minutes
       const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
 
-      const files = (await withTimeout(
+      const files = await withTimeout(
         fs.promises.readdir(dirPath),
         10000,
         'Directory read timeout after 10 seconds',
-      )) as string[];
+      );
       const recentBackups = files.filter((file) => {
         if (!file.startsWith(`${fileName}.`) || !file.endsWith('.bak'))
           return false;

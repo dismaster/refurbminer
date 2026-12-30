@@ -1,4 +1,8 @@
-import { Injectable, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { ApiCommunicationService } from '../api-communication/api-communication.service';
 import { LoggingService } from '../logging/logging.service';
 import { ConfigService } from '../config/config.service';
@@ -250,7 +254,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
           await this.toggleTorch(false);
           break;
         default:
-          throw new Error(`Unknown command: ${action.command}`);
+          throw new Error(`Unknown command: ${String(action.command)}`);
       }
 
       // Mark action as completed
@@ -518,7 +522,9 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
   private async verifyScriptAgainstPinnedHash(
     scriptPath: string,
   ): Promise<boolean> {
-    const pinnedHash = (process.env.UPDATE_SCRIPT_SHA256 || '').trim().toLowerCase();
+    const pinnedHash = (process.env.UPDATE_SCRIPT_SHA256 || '')
+      .trim()
+      .toLowerCase();
     if (!pinnedHash) {
       return true; // No pin configured — nothing to verify against.
     }
@@ -748,7 +754,9 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
           'DEBUG',
           'actions',
         );
-        await execAsync('apt-get clean && apt-get autoclean', { timeout: 60000 });
+        await execAsync('apt-get clean && apt-get autoclean', {
+          timeout: 60000,
+        });
         this.loggingService.log(
           '✅ Cleaned up broken packages',
           'DEBUG',
@@ -782,7 +790,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
    */
   private async runSystemPackageUpdates(): Promise<void> {
     try {
-      const osType = await this.detectOSType();
+      const osType = this.detectOSType();
       this.loggingService.log(
         `🔍 Detected OS type: ${osType}`,
         'INFO',
@@ -802,7 +810,9 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
 
         // Now attempt the update with proper error handling and retry
         try {
-          await execAsync('pkg update -y && pkg upgrade -y', { timeout: 300000 }); // 5 minute timeout
+          await execAsync('pkg update -y && pkg upgrade -y', {
+            timeout: 300000,
+          }); // 5 minute timeout
 
           this.loggingService.log(
             '✅ Termux packages updated successfully',
@@ -822,7 +832,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
             'INFO',
             'actions',
           );
-          
+
           await this.recoverFromBrokenDpkg();
 
           try {
@@ -1014,7 +1024,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
         'actions',
       );
 
-      const osType = await this.detectOSType();
+      const osType = this.detectOSType();
 
       // Preflight check: the update script deletes node_modules before it
       // downloads anything, and its download uses git over HTTPS (which
@@ -1140,7 +1150,8 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
 
       // Pinned-hash gate: if UPDATE_SCRIPT_SHA256 is set and the script doesn't
       // match, refuse to run it (fail-safe). No-op when the pin is unset.
-      const scriptTrusted = await this.verifyScriptAgainstPinnedHash(updateScriptPath);
+      const scriptTrusted =
+        await this.verifyScriptAgainstPinnedHash(updateScriptPath);
       if (!scriptTrusted) {
         this.loggingService.log(
           '🛑 Update aborted: update script failed integrity verification',
@@ -1681,7 +1692,7 @@ exit $UPDATE_EXIT_CODE`;
   /**
    * Helper method to detect OS type using the OS detection service
    */
-  private async detectOSType(): Promise<string> {
+  private detectOSType(): string {
     try {
       return this.osDetectionService.detectOS();
     } catch (error) {

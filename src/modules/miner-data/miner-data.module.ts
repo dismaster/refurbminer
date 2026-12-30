@@ -11,11 +11,11 @@ import { ConfigModule } from '../config/config.module';
     TelemetryModule,
     ApiCommunicationModule,
     LoggingModule,
-    ConfigModule
+    ConfigModule,
   ],
   controllers: [MinerDataController],
   providers: [MinerDataService],
-  exports: [MinerDataService]
+  exports: [MinerDataService],
 })
 export class MinerDataModule {
   constructor() {

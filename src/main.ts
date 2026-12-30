@@ -3,6 +3,7 @@ import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { LoggingService } from './modules/logging/logging.service';
 import { GlobalExceptionFilter } from './shared/filters/global-exception.filter';
+import { errMessage } from './shared/utils/error-message.util';
 import * as os from 'os';
 import { promises as fs } from 'fs';
 import { join } from 'path';
@@ -60,12 +61,16 @@ async function bootstrap() {
     }
   };
 
-  const shutdown = async (reason: string, error?: unknown, exitCode: number = 0) => {
+  const shutdown = async (
+    reason: string,
+    error?: unknown,
+    exitCode: number = 0,
+  ) => {
     if (isShuttingDown) return;
     isShuttingDown = true;
     shutdownReason = reason;
 
-    const errorMessage = error instanceof Error ? error.message : error ? String(error) : '';
+    const errorMessage = error ? errMessage(error) : '';
     const stack = error instanceof Error ? error.stack : undefined;
 
     try {
@@ -92,7 +97,10 @@ async function bootstrap() {
       await Promise.race([
         app.close(),
         new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Shutdown timeout after 10 seconds')), 10000),
+          setTimeout(
+            () => reject(new Error('Shutdown timeout after 10 seconds')),
+            10000,
+          ),
         ),
       ]);
     } catch (closeError) {
@@ -135,18 +143,20 @@ async function bootstrap() {
 
   process.on('uncaughtException', (error) => {
     // Check if this is a console I/O error during shutdown (from update process)
-    const isIOError = error instanceof Error && (
-      error.message.includes('EIO') ||
-      error.message.includes('EPIPE') ||
-      error.message.includes('EBADF')
-    );
+    const isIOError =
+      error instanceof Error &&
+      (error.message.includes('EIO') ||
+        error.message.includes('EPIPE') ||
+        error.message.includes('EBADF'));
 
     // Only treat an I/O error as a benign shutdown artifact when we are
     // actually shutting down. A runtime EPIPE/EIO (not shutting down) is a real
     // fault and must surface as a failure, not exit(0).
     if (isIOError && isShuttingDown) {
       // Suppress I/O errors during shutdown gracefully
-      console.error('I/O error during shutdown (likely from update process), exiting gracefully');
+      console.error(
+        'I/O error during shutdown (likely from update process), exiting gracefully',
+      );
       process.exit(0);
     }
 
@@ -156,7 +166,6 @@ async function bootstrap() {
   process.on('unhandledRejection', (reason) => {
     void shutdown('unhandledRejection', reason, 1);
   });
-
 }
 
-bootstrap();
+void bootstrap();

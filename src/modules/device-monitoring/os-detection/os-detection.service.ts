@@ -39,7 +39,10 @@ export class OsDetectionService implements OnModuleInit {
     return data.trim();
   }
 
-  private async execCommand(command: string, timeout?: number): Promise<string> {
+  private async execCommand(
+    command: string,
+    timeout?: number,
+  ): Promise<string> {
     const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
     return stdout ?? '';
   }
@@ -64,7 +67,9 @@ export class OsDetectionService implements OnModuleInit {
   }
 
   private async detectOSAsync(): Promise<string> {
-    if (await this.fileExists('/data/data/com.termux/files/usr/bin/termux-info')) {
+    if (
+      await this.fileExists('/data/data/com.termux/files/usr/bin/termux-info')
+    ) {
       return 'termux';
     }
     if (await this.fileExists('/usr/bin/raspi-config')) {
@@ -126,11 +131,17 @@ export class OsDetectionService implements OnModuleInit {
         let brand = '';
         try {
           brand = (await this.execCommand('getprop ro.product.brand')).trim();
-        } catch {}
-        if (!brand && await this.isSuAvailable()) {
+        } catch {
+          /* intentional: try next fallback */
+        }
+        if (!brand && (await this.isSuAvailable())) {
           try {
-            brand = (await this.execCommand('su -c "getprop ro.product.brand"')).trim();
-          } catch {}
+            brand = (
+              await this.execCommand('su -c "getprop ro.product.brand"')
+            ).trim();
+          } catch {
+            /* intentional: try next fallback */
+          }
         }
         if (brand && !suspicious.test(brand)) {
           this.cachedHardwareBrand = brand;
@@ -139,12 +150,20 @@ export class OsDetectionService implements OnModuleInit {
         // Fallback to manufacturer
         let manufacturer = '';
         try {
-          manufacturer = (await this.execCommand('getprop ro.product.manufacturer')).trim();
-        } catch {}
-        if (!manufacturer && await this.isSuAvailable()) {
+          manufacturer = (
+            await this.execCommand('getprop ro.product.manufacturer')
+          ).trim();
+        } catch {
+          /* intentional: try next fallback */
+        }
+        if (!manufacturer && (await this.isSuAvailable())) {
           try {
-            manufacturer = (await this.execCommand('su -c "getprop ro.product.manufacturer"')).trim();
-          } catch {}
+            manufacturer = (
+              await this.execCommand('su -c "getprop ro.product.manufacturer"')
+            ).trim();
+          } catch {
+            /* intentional: try next fallback */
+          }
         }
         if (manufacturer && !suspicious.test(manufacturer)) {
           this.cachedHardwareBrand = manufacturer;
@@ -156,24 +175,29 @@ export class OsDetectionService implements OnModuleInit {
       // Enhanced detection for ARM boards including Radxa
       if (await this.fileExists('/sys/firmware/devicetree/base/model')) {
         try {
-          const modelContent = (await this.readFileTrim('/sys/firmware/devicetree/base/model')).replace(/\0/g, '');
-          
+          const modelContent = (
+            await this.readFileTrim('/sys/firmware/devicetree/base/model')
+          ).replace(/\0/g, '');
+
           // Check for specific board manufacturers
-          if (modelContent.toLowerCase().includes('radxa') || modelContent.toLowerCase().includes('rock')) {
+          if (
+            modelContent.toLowerCase().includes('radxa') ||
+            modelContent.toLowerCase().includes('rock')
+          ) {
             this.cachedHardwareBrand = 'Radxa';
             return this.cachedHardwareBrand;
           }
-          
+
           if (modelContent.toLowerCase().includes('raspberry')) {
             this.cachedHardwareBrand = 'Raspberry Pi Foundation';
             return this.cachedHardwareBrand;
           }
-          
+
           if (modelContent.toLowerCase().includes('orange')) {
             this.cachedHardwareBrand = 'Orange Pi';
             return this.cachedHardwareBrand;
           }
-          
+
           // For unknown SoC identifiers, try alternative detection
           if (modelContent.match(/^[A-Z0-9]+$/)) {
             const altBrand = await this.detectBrandFromSystem();
@@ -182,7 +206,7 @@ export class OsDetectionService implements OnModuleInit {
               return this.cachedHardwareBrand;
             }
           }
-          
+
           // Use first word if it looks like a brand name
           const firstWord = modelContent.split(/\s+/)[0].trim();
           if (firstWord.length > 2 && !firstWord.match(/^[A-Z0-9]+$/)) {
@@ -197,16 +221,18 @@ export class OsDetectionService implements OnModuleInit {
           );
         }
       }
-      
+
       // Try alternative detection methods
       const altBrand = await this.detectBrandFromSystem();
       if (altBrand !== 'Unknown') {
         this.cachedHardwareBrand = altBrand;
         return this.cachedHardwareBrand;
       }
-      
+
       // Final fallback to lsb_release
-      this.cachedHardwareBrand = (await this.execCommand('lsb_release -si')).trim();
+      this.cachedHardwareBrand = (
+        await this.execCommand('lsb_release -si')
+      ).trim();
       return this.cachedHardwareBrand;
     } catch (error) {
       this.loggingService.log(
@@ -224,19 +250,29 @@ export class OsDetectionService implements OnModuleInit {
     try {
       // Try DMI information
       if (await this.fileExists('/sys/class/dmi/id/board_vendor')) {
-        const vendor = await this.readFileTrim('/sys/class/dmi/id/board_vendor');
-        if (vendor && vendor !== 'To be filled by O.E.M.' && vendor !== 'Unknown') {
+        const vendor = await this.readFileTrim(
+          '/sys/class/dmi/id/board_vendor',
+        );
+        if (
+          vendor &&
+          vendor !== 'To be filled by O.E.M.' &&
+          vendor !== 'Unknown'
+        ) {
           return vendor;
         }
       }
-      
+
       if (await this.fileExists('/sys/class/dmi/id/sys_vendor')) {
         const vendor = await this.readFileTrim('/sys/class/dmi/id/sys_vendor');
-        if (vendor && vendor !== 'To be filled by O.E.M.' && vendor !== 'Unknown') {
+        if (
+          vendor &&
+          vendor !== 'To be filled by O.E.M.' &&
+          vendor !== 'Unknown'
+        ) {
           return vendor;
         }
       }
-      
+
       return 'Unknown';
     } catch {
       return 'Unknown';
@@ -248,20 +284,32 @@ export class OsDetectionService implements OnModuleInit {
     try {
       // Try DMI product name
       if (await this.fileExists('/sys/class/dmi/id/product_name')) {
-        const productName = await this.readFileTrim('/sys/class/dmi/id/product_name');
-        if (productName && productName !== 'To be filled by O.E.M.' && productName !== 'Unknown') {
+        const productName = await this.readFileTrim(
+          '/sys/class/dmi/id/product_name',
+        );
+        if (
+          productName &&
+          productName !== 'To be filled by O.E.M.' &&
+          productName !== 'Unknown'
+        ) {
           return productName;
         }
       }
-      
+
       // Try board name
       if (await this.fileExists('/sys/class/dmi/id/board_name')) {
-        const boardName = await this.readFileTrim('/sys/class/dmi/id/board_name');
-        if (boardName && boardName !== 'To be filled by O.E.M.' && boardName !== 'Unknown') {
+        const boardName = await this.readFileTrim(
+          '/sys/class/dmi/id/board_name',
+        );
+        if (
+          boardName &&
+          boardName !== 'To be filled by O.E.M.' &&
+          boardName !== 'Unknown'
+        ) {
           return boardName;
         }
       }
-      
+
       // Final fallback to architecture
       return os.arch().toUpperCase();
     } catch {
@@ -281,17 +329,17 @@ export class OsDetectionService implements OnModuleInit {
         // Ordered by user-friendliness: shorter, cleaner names first
         const hardwareProperties = [
           'ro.boot.product.model',
-          'ro.boot.em.model', 
+          'ro.boot.em.model',
           'ril.product_code',
-          'vendor.ril.product_code'
+          'vendor.ril.product_code',
         ];
-        
+
         this.loggingService.log(
           '🔍 Attempting hardware-specific model detection for Termux',
           'DEBUG',
           'os-detection',
         );
-        
+
         for (const prop of hardwareProperties) {
           let model = '';
           try {
@@ -305,13 +353,21 @@ export class OsDetectionService implements OnModuleInit {
               this.cachedHardwareModel = model;
               return this.cachedHardwareModel;
             }
-          } catch {}
-          
+          } catch {
+            /* intentional: try next fallback */
+          }
+
           // Try with su if available
-          if (!model && await this.isSuAvailable()) {
+          if (!model && (await this.isSuAvailable())) {
             try {
-              model = (await this.execCommand(`su -c "getprop ${prop}"`)).trim();
-              if (model && model !== '' && !model.includes('no such property')) {
+              model = (
+                await this.execCommand(`su -c "getprop ${prop}"`)
+              ).trim();
+              if (
+                model &&
+                model !== '' &&
+                !model.includes('no such property')
+              ) {
                 this.loggingService.log(
                   `✅ Found hardware model from ${prop} (with su): ${model}`,
                   'INFO',
@@ -320,25 +376,27 @@ export class OsDetectionService implements OnModuleInit {
                 this.cachedHardwareModel = model;
                 return this.cachedHardwareModel;
               }
-            } catch {}
+            } catch {
+              /* intentional: try next fallback */
+            }
           }
         }
-        
+
         // Fallback to standard Android properties if hardware-specific ones fail
         const standardProperties = [
           'ro.product.model',
           'ro.product.device',
-          'ro.product.name'
+          'ro.product.name',
         ];
-        
+
         this.loggingService.log(
           '⚠️ Hardware-specific properties not found, falling back to standard properties',
           'WARN',
           'os-detection',
         );
-        
+
         const suspicious = /superuser|rooted|no\s*are/i;
-        
+
         for (const prop of standardProperties) {
           let model = '';
           try {
@@ -352,11 +410,15 @@ export class OsDetectionService implements OnModuleInit {
               this.cachedHardwareModel = model;
               return this.cachedHardwareModel;
             }
-          } catch {}
-          
-          if (!model && await this.isSuAvailable()) {
+          } catch {
+            /* intentional: try next fallback */
+          }
+
+          if (!model && (await this.isSuAvailable())) {
             try {
-              model = (await this.execCommand(`su -c "getprop ${prop}"`)).trim();
+              model = (
+                await this.execCommand(`su -c "getprop ${prop}"`)
+              ).trim();
               if (model && !suspicious.test(model)) {
                 this.loggingService.log(
                   `✅ Found model from fallback ${prop} (with su): ${model}`,
@@ -366,10 +428,12 @@ export class OsDetectionService implements OnModuleInit {
                 this.cachedHardwareModel = model;
                 return this.cachedHardwareModel;
               }
-            } catch {}
+            } catch {
+              /* intentional: try next fallback */
+            }
           }
         }
-        
+
         // Final fallback to architecture
         try {
           const arch = (await this.execCommand('uname -m')).trim();
@@ -388,15 +452,26 @@ export class OsDetectionService implements OnModuleInit {
       // Enhanced ARM board model detection
       if (await this.fileExists('/sys/firmware/devicetree/base/model')) {
         try {
-          const modelContent = (await this.readFileTrim('/sys/firmware/devicetree/base/model')).replace(/\0/g, '');
-          
+          const modelContent = (
+            await this.readFileTrim('/sys/firmware/devicetree/base/model')
+          ).replace(/\0/g, '');
+
           // For Radxa devices, try to extract the specific model
-          if (modelContent.toLowerCase().includes('radxa') || modelContent.toLowerCase().includes('rock')) {
+          if (
+            modelContent.toLowerCase().includes('radxa') ||
+            modelContent.toLowerCase().includes('rock')
+          ) {
             // Try to get more specific model information from compatible string
-            if (await this.fileExists('/sys/firmware/devicetree/base/compatible')) {
-              const compatible = (await this.readFileTrim('/sys/firmware/devicetree/base/compatible')).replace(/\0/g, '');
+            if (
+              await this.fileExists('/sys/firmware/devicetree/base/compatible')
+            ) {
+              const compatible = (
+                await this.readFileTrim(
+                  '/sys/firmware/devicetree/base/compatible',
+                )
+              ).replace(/\0/g, '');
               const compatibleParts = compatible.split(',');
-              
+
               // Look for Radxa-specific identifiers
               for (const part of compatibleParts) {
                 if (part.includes('radxa') || part.includes('rock')) {
@@ -405,37 +480,37 @@ export class OsDetectionService implements OnModuleInit {
                   if (modelMatch) {
                     const model = (modelMatch[1] || modelMatch[2])
                       .replace(/-/g, ' ')
-                      .replace(/\b\w/g, l => l.toUpperCase());
+                      .replace(/\b\w/g, (l) => l.toUpperCase());
                     this.cachedHardwareModel = model;
                     return this.cachedHardwareModel;
                   }
                 }
               }
             }
-            
+
             // Try to detect specific Radxa model from SoC identifier
             if (modelContent.includes('SUN55IW3')) {
               this.cachedHardwareModel = 'Cubie A5E';
               return this.cachedHardwareModel;
             }
-            
+
             // Fallback to parsing the model string directly
             if (modelContent.toLowerCase().includes('radxa')) {
               this.cachedHardwareModel = modelContent;
               return this.cachedHardwareModel;
             }
-            
+
             // If we detect it's a Radxa but can't get specific model
             this.cachedHardwareModel = 'Unknown Radxa Model';
             return this.cachedHardwareModel;
           }
-          
+
           // For other devices, clean up the model content
           if (modelContent && !modelContent.match(/^[A-Z0-9]+$/)) {
             this.cachedHardwareModel = modelContent;
             return this.cachedHardwareModel;
           }
-          
+
           // If model content looks like SoC identifier, try alternative detection
           if (modelContent.match(/^[A-Z0-9]+$/)) {
             const altModel = await this.detectModelFromSystem();
@@ -452,7 +527,7 @@ export class OsDetectionService implements OnModuleInit {
           );
         }
       }
-      
+
       // Try alternative detection methods
       const altModel = await this.detectModelFromSystem();
       if (altModel !== 'Unknown') {
@@ -481,7 +556,7 @@ export class OsDetectionService implements OnModuleInit {
     try {
       let aesSupport = false;
       let pmullSupport = false;
-      const architecture = await this.is64Bit() ? '64-bit' : '32-bit';
+      const architecture = (await this.is64Bit()) ? '64-bit' : '32-bit';
       let cpuModel = 'Unknown';
       let cores = 0;
 
@@ -513,7 +588,9 @@ export class OsDetectionService implements OnModuleInit {
 
         try {
           // First fallback: /proc/cpuinfo
-          const cpuinfoOutput = (await this.execCommand('cat /proc/cpuinfo')).toLowerCase();
+          const cpuinfoOutput = (
+            await this.execCommand('cat /proc/cpuinfo')
+          ).toLowerCase();
           aesSupport = cpuinfoOutput.includes('aes');
           pmullSupport = cpuinfoOutput.includes('pmull');
         } catch (cpuinfoError) {
@@ -571,7 +648,7 @@ export class OsDetectionService implements OnModuleInit {
       );
       // Return default values that will allow the app to continue
       this.cachedCPUInfo = {
-        architecture: await this.is64Bit() ? '64-bit' : '32-bit',
+        architecture: (await this.is64Bit()) ? '64-bit' : '32-bit',
         model: os.cpus()[0]?.model || 'Unknown',
         cores: os.cpus().length,
         aesSupport: true, // Assume AES support to prevent blocking the app
@@ -588,21 +665,21 @@ export class OsDetectionService implements OnModuleInit {
     }
 
     const osType = this.detectOS();
-    
+
     // Try to get enhanced hardware info first
     let hwBrand = 'Unknown';
     let hwModel = 'Unknown';
-    
+
     try {
       const enhancedInfo = await HardwareInfoUtil.getDeviceInfo(
         osType,
         this.loggingService.log.bind(this.loggingService),
       );
-      
+
       if (enhancedInfo?.hardwareDetectionMethod === 'lshw') {
-        hwBrand = enhancedInfo.hwBrand || await this.getHardwareBrand();
-        hwModel = enhancedInfo.hwModel || await this.getHardwareModel();
-        
+        hwBrand = enhancedInfo.hwBrand || (await this.getHardwareBrand());
+        hwModel = enhancedInfo.hwModel || (await this.getHardwareModel());
+
         this.loggingService.log(
           `Using enhanced hardware detection: ${hwBrand} ${hwModel}`,
           'INFO',
@@ -612,7 +689,7 @@ export class OsDetectionService implements OnModuleInit {
         // Fallback to basic detection
         hwBrand = await this.getHardwareBrand();
         hwModel = await this.getHardwareModel();
-        
+
         this.loggingService.log(
           `Using basic hardware detection: ${hwBrand} ${hwModel}`,
           'INFO',
@@ -654,12 +731,22 @@ export class OsDetectionService implements OnModuleInit {
 
     try {
       let ip = '';
-      
+
       // Method 1: Try ifconfig first (most reliable on Termux)
       try {
-        ip = (await this.execCommand("ifconfig | grep 'inet ' | grep -v '127.0.0.1' | head -n1 | awk '{print $2}'", 5000)).trim();
-        
-        if (ip && ip !== '' && ip !== '127.0.0.1' && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+        ip = (
+          await this.execCommand(
+            "ifconfig | grep 'inet ' | grep -v '127.0.0.1' | head -n1 | awk '{print $2}'",
+            5000,
+          )
+        ).trim();
+
+        if (
+          ip &&
+          ip !== '' &&
+          ip !== '127.0.0.1' &&
+          /^\d+\.\d+\.\d+\.\d+$/.test(ip)
+        ) {
           this.loggingService.log(
             `Detected IP Address via ifconfig: ${ip}`,
             'INFO',
@@ -674,8 +761,10 @@ export class OsDetectionService implements OnModuleInit {
 
       // Method 2: Try ip command (alternative)
       try {
-        const routeOutput = (await this.execCommand('ip route get 8.8.8.8', 5000)).trim();
-        
+        const routeOutput = (
+          await this.execCommand('ip route get 8.8.8.8', 5000)
+        ).trim();
+
         // Extract IP from "src X.X.X.X" pattern
         const srcMatch = routeOutput.match(/src\s+(\d+\.\d+\.\d+\.\d+)/);
         if (srcMatch && srcMatch[1]) {
@@ -694,8 +783,10 @@ export class OsDetectionService implements OnModuleInit {
 
       // Method 3: Try hostname -I (traditional method, may not work on Termux)
       try {
-        ip = (await this.execCommand("hostname -I | awk '{print $1}'", 5000)).trim();
-        
+        ip = (
+          await this.execCommand("hostname -I | awk '{print $1}'", 5000)
+        ).trim();
+
         if (ip && ip !== '' && ip !== '127.0.0.1') {
           this.loggingService.log(
             `Detected IP Address via hostname: ${ip}`,
@@ -744,8 +835,12 @@ export class OsDetectionService implements OnModuleInit {
       if (this.detectOS() === 'termux') {
         // Try to get Android version
         try {
-          const releaseVer = (await this.execCommand('getprop ro.build.version.release')).trim();
-          const sdkVer = (await this.execCommand('getprop ro.build.version.sdk')).trim();
+          const releaseVer = (
+            await this.execCommand('getprop ro.build.version.release')
+          ).trim();
+          const sdkVer = (
+            await this.execCommand('getprop ro.build.version.sdk')
+          ).trim();
           if (releaseVer && sdkVer) {
             return `Android ${releaseVer} (API ${sdkVer})`;
           }
@@ -753,10 +848,14 @@ export class OsDetectionService implements OnModuleInit {
           // Try with su
           try {
             if (await this.isSuAvailable()) {
-              const releaseVer = (await this.execCommand(
-                'su -c "getprop ro.build.version.release"',
-              )).trim();
-              const sdkVer = (await this.execCommand('su -c "getprop ro.build.version.sdk"')).trim();
+              const releaseVer = (
+                await this.execCommand(
+                  'su -c "getprop ro.build.version.release"',
+                )
+              ).trim();
+              const sdkVer = (
+                await this.execCommand('su -c "getprop ro.build.version.sdk"')
+              ).trim();
               if (releaseVer && sdkVer) {
                 return `Android ${releaseVer} (API ${sdkVer})`;
               }

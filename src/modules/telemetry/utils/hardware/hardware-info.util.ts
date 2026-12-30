@@ -17,12 +17,19 @@ export class HardwareInfoUtil {
     'vcgencmd',
   );
 
-  private static deviceInfoCache: { systemType: string; data: any; timestamp: number } | null = null;
+  private static deviceInfoCache: {
+    systemType: string;
+    data: any;
+    timestamp: number;
+  } | null = null;
   private static readonly DEVICE_INFO_TTL = 30000; // 30 seconds
   private static lastTemperatureLogAt?: number;
   private static readonly TEMPERATURE_LOG_TTL = 30000; // 30 seconds
 
-  private static async execCommand(command: string, timeout?: number): Promise<string> {
+  private static async execCommand(
+    command: string,
+    timeout?: number,
+  ): Promise<string> {
     const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
     return stdout ?? '';
   }
@@ -45,7 +52,10 @@ export class HardwareInfoUtil {
   }
 
   /** ✅ Get full hardware info with enhanced detection */
-  static async getDeviceInfo(systemType: string, logger?: (message: string, level: string, category: string) => void): Promise<any> {
+  static async getDeviceInfo(
+    systemType: string,
+    logger?: (message: string, level: string, category: string) => void,
+  ): Promise<any> {
     const log = logger || (() => {});
 
     const now = Date.now();
@@ -56,7 +66,7 @@ export class HardwareInfoUtil {
     ) {
       return this.deviceInfoCache.data;
     }
-    
+
     // For non-Termux systems, try enhanced detection first
     if (systemType !== 'termux') {
       const enhancedInfo = await this.getEnhancedDeviceInfo(systemType, log);
@@ -64,7 +74,7 @@ export class HardwareInfoUtil {
         return enhancedInfo;
       }
     }
-    
+
     // Fallback to basic detection
     const totalMemory = MemoryInfoUtil.getTotalMemory();
     const freeMemory = MemoryInfoUtil.getFreeMemory();
@@ -86,7 +96,7 @@ export class HardwareInfoUtil {
       freeStorage: freeStorage,
       adbEnabled: await this.isAdbEnabled(systemType),
       suAvailable: await this.isSuAvailable(systemType),
-      hardwareDetectionMethod: 'basic'
+      hardwareDetectionMethod: 'basic',
     };
 
     this.deviceInfoCache = { systemType, data, timestamp: Date.now() };
@@ -94,29 +104,39 @@ export class HardwareInfoUtil {
   }
 
   /** ✅ Get enhanced hardware info using lshw */
-  static async getEnhancedDeviceInfo(systemType: string, logger: (message: string, level: string, category: string) => void): Promise<any> {
+  static async getEnhancedDeviceInfo(
+    systemType: string,
+    logger: (message: string, level: string, category: string) => void,
+  ): Promise<any> {
     const log = logger;
-    
+
     try {
-      log('Attempting to get enhanced hardware info using lshw...', 'DEBUG', 'hardware');
-      
+      log(
+        'Attempting to get enhanced hardware info using lshw...',
+        'DEBUG',
+        'hardware',
+      );
+
       // Check if lshw is available
       await this.execCommand('command -v lshw > /dev/null 2>&1');
-      
-      const lshwOutput = await this.execCommand('lshw -short -quiet 2>/dev/null', 10000);
-      
+
+      const lshwOutput = await this.execCommand(
+        'lshw -short -quiet 2>/dev/null',
+        10000,
+      );
+
       const enhancedInfo = this.parseLshwOutput(lshwOutput, log);
-      
+
       // Get basic info for fallback values
       const totalMemory = MemoryInfoUtil.getTotalMemory();
       const freeMemory = MemoryInfoUtil.getFreeMemory();
       const totalStorage = StorageInfoUtil.getTotalStorage();
       const freeStorage = StorageInfoUtil.getFreeStorage();
-      
+
       // Merge with basic info, preferring lshw data
       return {
-        hwBrand: enhancedInfo.hwBrand || await this.getBrand(systemType),
-        hwModel: enhancedInfo.hwModel || await this.getModel(systemType),
+        hwBrand: enhancedInfo.hwBrand || (await this.getBrand(systemType)),
+        hwModel: enhancedInfo.hwModel || (await this.getModel(systemType)),
         detailedCpuModel: enhancedInfo.detailedCpuModel,
         detailedSystemInfo: enhancedInfo.systemDescription,
         primaryStorage: enhancedInfo.primaryStorage,
@@ -135,12 +155,14 @@ export class HardwareInfoUtil {
         freeStorage: freeStorage,
         adbEnabled: await this.isAdbEnabled(systemType),
         suAvailable: await this.isSuAvailable(systemType),
-        hardwareDetectionMethod: 'lshw'
+        hardwareDetectionMethod: 'lshw',
       };
-      
     } catch (error) {
       const now = Date.now();
-      if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
+      if (
+        !this.lastTemperatureLogAt ||
+        now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+      ) {
         log(
           `lshw not available or failed, using basic detection: ${error instanceof Error ? error.message : String(error)}`,
           'WARN',
@@ -149,28 +171,31 @@ export class HardwareInfoUtil {
         this.lastTemperatureLogAt = now;
       }
       return {
-        hardwareDetectionMethod: 'basic'
+        hardwareDetectionMethod: 'basic',
       };
     }
   }
 
   /** ✅ Parse lshw output for enhanced hardware info */
-  private static parseLshwOutput(lshwOutput: string, log: (message: string, level: string, category: string) => void): any {
+  private static parseLshwOutput(
+    lshwOutput: string,
+    log: (message: string, level: string, category: string) => void,
+  ): any {
     const lines = lshwOutput.split('\n');
     const hwInfo: any = {};
-    
+
     log(`Parsing lshw output with ${lines.length} lines`, 'DEBUG', 'hardware');
-    
-    lines.forEach(line => {
+
+    lines.forEach((line) => {
       const trimmedLine = line.trim();
-      
+
       // System info (motherboard/laptop model)
       if (trimmedLine.includes('system') && !hwInfo.hwModel) {
         const systemMatch = trimmedLine.match(/system\s+(.+)/);
         if (systemMatch && systemMatch[1]) {
           const systemInfo = systemMatch[1].trim();
           hwInfo.systemDescription = systemInfo;
-          
+
           // Extract brand and model from system string
           if (systemInfo.includes('LENOVO')) {
             hwInfo.hwBrand = 'Lenovo';
@@ -179,7 +204,10 @@ export class HardwareInfoUtil {
             if (modelMatch) {
               hwInfo.hwModel = modelMatch[1];
             } else {
-              hwInfo.hwModel = systemInfo.replace(/LENOVO[_\s]*MT[_\s]*/, '').replace(/[()]/g, '').trim();
+              hwInfo.hwModel = systemInfo
+                .replace(/LENOVO[_\s]*MT[_\s]*/, '')
+                .replace(/[()]/g, '')
+                .trim();
             }
           } else if (systemInfo.includes('DELL')) {
             hwInfo.hwBrand = 'Dell';
@@ -189,7 +217,9 @@ export class HardwareInfoUtil {
             hwInfo.hwModel = systemInfo.replace('HP', '').trim();
           } else {
             // Try to extract brand from first word
-            const parts = systemInfo.split(/[\s_()]+/).filter(p => p.length > 0);
+            const parts = systemInfo
+              .split(/[\s_()]+/)
+              .filter((p) => p.length > 0);
             if (parts.length > 1) {
               hwInfo.hwBrand = parts[0];
               hwInfo.hwModel = parts.slice(1).join(' ');
@@ -197,51 +227,81 @@ export class HardwareInfoUtil {
               hwInfo.hwModel = systemInfo;
             }
           }
-          
-          log(`Detected system: Brand=${hwInfo.hwBrand}, Model=${hwInfo.hwModel}`, 'DEBUG', 'hardware');
+
+          log(
+            `Detected system: Brand=${hwInfo.hwBrand}, Model=${hwInfo.hwModel}`,
+            'DEBUG',
+            'hardware',
+          );
         }
       }
-      
+
       // Processor info
       if (trimmedLine.includes('processor') && !hwInfo.detailedCpuModel) {
         const cpuMatch = trimmedLine.match(/processor\s+(.+)/);
         if (cpuMatch && cpuMatch[1]) {
           hwInfo.detailedCpuModel = cpuMatch[1].trim();
-          log(`Detected processor: ${hwInfo.detailedCpuModel}`, 'DEBUG', 'hardware');
+          log(
+            `Detected processor: ${hwInfo.detailedCpuModel}`,
+            'DEBUG',
+            'hardware',
+          );
         }
       }
-      
+
       // Memory info - look for "System Memory"
       if (trimmedLine.includes('System Memory')) {
-        const memoryMatch = trimmedLine.match(/(\d+(?:\.\d+)?)\s*(KiB|MiB|GiB|TiB)/);
+        const memoryMatch = trimmedLine.match(
+          /(\d+(?:\.\d+)?)\s*(KiB|MiB|GiB|TiB)/,
+        );
         if (memoryMatch) {
           const value = parseFloat(memoryMatch[1]);
           const unit = memoryMatch[2];
-          
+
           // Convert to bytes
           let memoryBytes = value;
           switch (unit) {
-            case 'KiB': memoryBytes *= 1024; break;
-            case 'MiB': memoryBytes *= 1024 * 1024; break;
-            case 'GiB': memoryBytes *= 1024 * 1024 * 1024; break;
-            case 'TiB': memoryBytes *= 1024 * 1024 * 1024 * 1024; break;
+            case 'KiB':
+              memoryBytes *= 1024;
+              break;
+            case 'MiB':
+              memoryBytes *= 1024 * 1024;
+              break;
+            case 'GiB':
+              memoryBytes *= 1024 * 1024 * 1024;
+              break;
+            case 'TiB':
+              memoryBytes *= 1024 * 1024 * 1024 * 1024;
+              break;
           }
-          
+
           hwInfo.detailedTotalMemory = Math.round(memoryBytes);
           hwInfo.memoryDescription = `${value} ${unit}`;
-          log(`Detected memory: ${hwInfo.memoryDescription}`, 'DEBUG', 'hardware');
+          log(
+            `Detected memory: ${hwInfo.memoryDescription}`,
+            'DEBUG',
+            'hardware',
+          );
         }
       }
-      
+
       // Storage info (primary disk)
-      if (trimmedLine.includes('/dev/sda') && trimmedLine.includes('disk') && !hwInfo.primaryStorage) {
+      if (
+        trimmedLine.includes('/dev/sda') &&
+        trimmedLine.includes('disk') &&
+        !hwInfo.primaryStorage
+      ) {
         const storageMatch = trimmedLine.match(/disk\s+(.+)/);
         if (storageMatch && storageMatch[1]) {
           hwInfo.primaryStorage = storageMatch[1].trim();
-          log(`Detected primary storage: ${hwInfo.primaryStorage}`, 'DEBUG', 'hardware');
+          log(
+            `Detected primary storage: ${hwInfo.primaryStorage}`,
+            'DEBUG',
+            'hardware',
+          );
         }
       }
-      
+
       // Graphics info - look for display devices
       if (trimmedLine.includes('display') && !hwInfo.graphicsCard) {
         const gpuMatch = trimmedLine.match(/display\s+(.+)/);
@@ -250,17 +310,21 @@ export class HardwareInfoUtil {
           log(`Detected graphics: ${hwInfo.graphicsCard}`, 'DEBUG', 'hardware');
         }
       }
-      
+
       // Network info - look for network devices
       if (trimmedLine.includes('network') && !hwInfo.networkController) {
         const networkMatch = trimmedLine.match(/network\s+(.+)/);
         if (networkMatch && networkMatch[1]) {
           hwInfo.networkController = networkMatch[1].trim();
-          log(`Detected network: ${hwInfo.networkController}`, 'DEBUG', 'hardware');
+          log(
+            `Detected network: ${hwInfo.networkController}`,
+            'DEBUG',
+            'hardware',
+          );
         }
       }
     });
-    
+
     return hwInfo;
   }
 
@@ -301,7 +365,9 @@ export class HardwareInfoUtil {
 
       // Method 3: For Linux/RPi, try reading /proc/uptime
       if (await this.fileExists('/proc/uptime')) {
-        const uptimeContent = (await this.readFile('/proc/uptime')).split(' ')[0];
+        const uptimeContent = (await this.readFile('/proc/uptime')).split(
+          ' ',
+        )[0];
         const uptime = parseFloat(uptimeContent);
         if (!isNaN(uptime)) {
           return Math.floor(uptime);
@@ -311,7 +377,9 @@ export class HardwareInfoUtil {
       // If all methods fail, return Node's uptime or 0
       return Math.floor(nodeUptime) || 0;
     } catch (error) {
-      console.error(`❌ Failed to get system uptime: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `❌ Failed to get system uptime: ${error instanceof Error ? error.message : String(error)}`,
+      );
       // Fallback to Node.js uptime
       return Math.floor(os.uptime()) || 0;
     }
@@ -321,29 +389,40 @@ export class HardwareInfoUtil {
   static async getBrand(systemType: string): Promise<string> {
     try {
       if (process.platform === 'win32') {
-        const output = (await this.execCommand(
-          'powershell -Command "Get-CimInstance -ClassName Win32_ComputerSystem | Select-Object -First 1 -ExpandProperty Manufacturer"',
-          5000,
-        )).trim();
+        const output = (
+          await this.execCommand(
+            'powershell -Command "Get-CimInstance -ClassName Win32_ComputerSystem | Select-Object -First 1 -ExpandProperty Manufacturer"',
+            5000,
+          )
+        ).trim();
         return output || 'Unknown';
       }
       if (systemType === 'termux') {
         return await this.runCommandWithSuFallback('getprop ro.product.brand');
       }
-      
+
       // Enhanced Allwinner/Radxa detection using device-tree compatible
       if (await this.fileExists('/proc/device-tree/compatible')) {
         try {
-          const compatibleData = await this.readFile('/proc/device-tree/compatible');
-          const compatibleEntries = compatibleData.split('\0').filter(entry => entry.length > 0);
-          
+          const compatibleData = await this.readFile(
+            '/proc/device-tree/compatible',
+          );
+          const compatibleEntries = compatibleData
+            .split('\0')
+            .filter((entry) => entry.length > 0);
+
           for (const entry of compatibleEntries) {
             if (entry.includes('allwinner')) {
               // Check if it's a Radxa device with Allwinner chip
               if (await this.fileExists('/proc/device-tree/model')) {
-                const modelData = await this.readFileTrim('/proc/device-tree/model');
+                const modelData = await this.readFileTrim(
+                  '/proc/device-tree/model',
+                );
                 // For Radxa devices, even with Allwinner chips, we want to identify as Radxa
-                if (process.env.HOSTNAME && process.env.HOSTNAME.includes('radxa')) {
+                if (
+                  process.env.HOSTNAME &&
+                  process.env.HOSTNAME.includes('radxa')
+                ) {
                   return 'Radxa';
                 }
                 // Check for sun55iw3 which indicates Allwinner H618 used in some Radxa boards
@@ -364,44 +443,49 @@ export class HardwareInfoUtil {
           // Continue with other detection methods if this fails
         }
       }
-      
+
       // Enhanced Radxa and ARM board detection
       if (await this.fileExists('/sys/firmware/devicetree/base/model')) {
-        const modelContent = (await this.readFileTrim('/sys/firmware/devicetree/base/model')).replace(/\0/g, '');
-        
+        const modelContent = (
+          await this.readFileTrim('/sys/firmware/devicetree/base/model')
+        ).replace(/\0/g, '');
+
         // Check for Radxa devices
-        if (modelContent.toLowerCase().includes('radxa') || modelContent.toLowerCase().includes('rock')) {
+        if (
+          modelContent.toLowerCase().includes('radxa') ||
+          modelContent.toLowerCase().includes('rock')
+        ) {
           return 'Radxa';
         }
-        
+
         // Check for Raspberry Pi
         if (modelContent.toLowerCase().includes('raspberry')) {
           return 'Raspberry Pi Foundation';
         }
-        
+
         // Check for Orange Pi
         if (modelContent.toLowerCase().includes('orange')) {
           return 'Orange Pi';
         }
-        
+
         // Check for other common ARM board manufacturers
         if (modelContent.toLowerCase().includes('rockchip')) {
           return 'Rockchip';
         }
-        
+
         // For unknown SoC identifiers like SUN55IW3, try other detection methods
         if (modelContent.match(/^[A-Z0-9]+$/)) {
           // This looks like a SoC identifier, try alternative detection
           return await this.detectBrandFromSystem();
         }
-        
+
         // Fallback to first word if it looks like a brand name
         const firstWord = modelContent.split(/\s+/)[0].trim();
         if (firstWord.length > 2 && !firstWord.match(/^[A-Z0-9]+$/)) {
           return firstWord;
         }
       }
-      
+
       // Try alternative detection methods
       return await this.detectBrandFromSystem();
     } catch {
@@ -414,20 +498,30 @@ export class HardwareInfoUtil {
     try {
       // Try DMI information (works on many x86 and some ARM systems)
       if (await this.fileExists('/sys/class/dmi/id/board_vendor')) {
-        const vendor = await this.readFileTrim('/sys/class/dmi/id/board_vendor');
-        if (vendor && vendor !== 'To be filled by O.E.M.' && vendor !== 'Unknown') {
+        const vendor = await this.readFileTrim(
+          '/sys/class/dmi/id/board_vendor',
+        );
+        if (
+          vendor &&
+          vendor !== 'To be filled by O.E.M.' &&
+          vendor !== 'Unknown'
+        ) {
           return vendor;
         }
       }
-      
+
       // Try system vendor
       if (await this.fileExists('/sys/class/dmi/id/sys_vendor')) {
         const vendor = await this.readFileTrim('/sys/class/dmi/id/sys_vendor');
-        if (vendor && vendor !== 'To be filled by O.E.M.' && vendor !== 'Unknown') {
+        if (
+          vendor &&
+          vendor !== 'To be filled by O.E.M.' &&
+          vendor !== 'Unknown'
+        ) {
           return vendor;
         }
       }
-      
+
       // Try lsb_release as final fallback
       return (await this.execCommand('lsb_release -si')).trim();
     } catch {
@@ -439,10 +533,12 @@ export class HardwareInfoUtil {
   static async getModel(systemType: string): Promise<string> {
     try {
       if (process.platform === 'win32') {
-        const output = (await this.execCommand(
-          'powershell -Command "Get-CimInstance -ClassName Win32_ComputerSystem | Select-Object -First 1 -ExpandProperty Model"',
-          5000,
-        )).trim();
+        const output = (
+          await this.execCommand(
+            'powershell -Command "Get-CimInstance -ClassName Win32_ComputerSystem | Select-Object -First 1 -ExpandProperty Model"',
+            5000,
+          )
+        ).trim();
         return output || 'Unknown';
       }
       if (systemType === 'termux') {
@@ -453,13 +549,15 @@ export class HardwareInfoUtil {
           'ro.boot.product.model',
           'ro.boot.em.model',
           'ril.product_code',
-          'vendor.ril.product_code'
+          'vendor.ril.product_code',
         ];
-        
+
         // Try hardware-specific properties first
         for (const prop of hardwareProperties) {
           try {
-            const model = await this.runCommandWithSuFallback(`getprop ${prop}`);
+            const model = await this.runCommandWithSuFallback(
+              `getprop ${prop}`,
+            );
             if (model && model !== '' && !model.includes('no such property')) {
               return model;
             }
@@ -467,17 +565,19 @@ export class HardwareInfoUtil {
             // Continue to next property
           }
         }
-        
+
         // Fallback to standard properties if hardware-specific ones fail
         const standardProperties = [
           'ro.product.model',
           'ro.product.device',
-          'ro.product.name'
+          'ro.product.name',
         ];
-        
+
         for (const prop of standardProperties) {
           try {
-            const model = await this.runCommandWithSuFallback(`getprop ${prop}`);
+            const model = await this.runCommandWithSuFallback(
+              `getprop ${prop}`,
+            );
             if (model && model !== '') {
               return model;
             }
@@ -485,32 +585,41 @@ export class HardwareInfoUtil {
             // Continue to next property
           }
         }
-        
+
         // Final fallback
         return 'Unknown Android Device';
       }
-      
+
       // Enhanced Allwinner device model detection using device-tree compatible
       if (await this.fileExists('/proc/device-tree/compatible')) {
         try {
-          const compatibleData = await this.readFile('/proc/device-tree/compatible');
-          const compatibleEntries = compatibleData.split('\0').filter(entry => entry.length > 0);
-          
+          const compatibleData = await this.readFile(
+            '/proc/device-tree/compatible',
+          );
+          const compatibleEntries = compatibleData
+            .split('\0')
+            .filter((entry) => entry.length > 0);
+
           for (const entry of compatibleEntries) {
             if (entry.includes('allwinner')) {
               // Check the model file for specific SoC information
               if (await this.fileExists('/proc/device-tree/model')) {
-                const modelData = await this.readFileTrim('/proc/device-tree/model');
-                
+                const modelData = await this.readFileTrim(
+                  '/proc/device-tree/model',
+                );
+
                 // Map Allwinner SoC identifiers to proper model names
                 if (modelData.includes('sun55iw3')) {
                   // H618 SoC - check for specific board
-                  if (process.env.HOSTNAME && process.env.HOSTNAME.includes('radxa')) {
+                  if (
+                    process.env.HOSTNAME &&
+                    process.env.HOSTNAME.includes('radxa')
+                  ) {
                     return 'Cubie A5E'; // Radxa board with H618
                   }
                   return 'H618'; // Generic H618 board
                 }
-                
+
                 // Check for other Allwinner SoCs
                 if (entry.includes('sun50i')) {
                   return 'H6/H616 Series';
@@ -518,11 +627,13 @@ export class HardwareInfoUtil {
                 if (entry.includes('sun8i')) {
                   return 'H3/H5 Series';
                 }
-                
+
                 // If we have a proper model name in the entry, use it
                 const allwinnerMatch = entry.match(/allwinner,(.+)/);
                 if (allwinnerMatch) {
-                  const modelName = allwinnerMatch[1].replace(/-/g, ' ').toUpperCase();
+                  const modelName = allwinnerMatch[1]
+                    .replace(/-/g, ' ')
+                    .toUpperCase();
                   return modelName;
                 }
               }
@@ -532,18 +643,29 @@ export class HardwareInfoUtil {
           // Continue with other detection methods if this fails
         }
       }
-      
+
       // Enhanced ARM board model detection
       if (await this.fileExists('/sys/firmware/devicetree/base/model')) {
-        const modelContent = (await this.readFileTrim('/sys/firmware/devicetree/base/model')).replace(/\0/g, '');
-        
+        const modelContent = (
+          await this.readFileTrim('/sys/firmware/devicetree/base/model')
+        ).replace(/\0/g, '');
+
         // For Radxa devices, try to extract the specific model
-        if (modelContent.toLowerCase().includes('radxa') || modelContent.toLowerCase().includes('rock')) {
+        if (
+          modelContent.toLowerCase().includes('radxa') ||
+          modelContent.toLowerCase().includes('rock')
+        ) {
           // Try to get more specific model information from compatible string
-          if (await this.fileExists('/sys/firmware/devicetree/base/compatible')) {
-            const compatible = (await this.readFileTrim('/sys/firmware/devicetree/base/compatible')).replace(/\0/g, '');
+          if (
+            await this.fileExists('/sys/firmware/devicetree/base/compatible')
+          ) {
+            const compatible = (
+              await this.readFileTrim(
+                '/sys/firmware/devicetree/base/compatible',
+              )
+            ).replace(/\0/g, '');
             const compatibleParts = compatible.split(',');
-            
+
             // Look for Radxa-specific identifiers
             for (const part of compatibleParts) {
               if (part.includes('radxa') || part.includes('rock')) {
@@ -552,33 +674,33 @@ export class HardwareInfoUtil {
                 if (modelMatch) {
                   const model = (modelMatch[1] || modelMatch[2])
                     .replace(/-/g, ' ')
-                    .replace(/\b\w/g, l => l.toUpperCase());
+                    .replace(/\b\w/g, (l) => l.toUpperCase());
                   return model;
                 }
               }
             }
           }
-          
+
           // Fallback to parsing the model string directly
           if (modelContent.toLowerCase().includes('radxa')) {
             return modelContent;
           }
-          
+
           // If we detect it's a Radxa but can't get specific model, try alternative detection
           return await this.detectRadxaModel();
         }
-        
+
         // For other devices, clean up the model content
         if (modelContent && !modelContent.match(/^[A-Z0-9]+$/)) {
           return modelContent;
         }
-        
+
         // If model content looks like SoC identifier, try alternative detection
         if (modelContent.match(/^[A-Z0-9]+$/)) {
           return await this.detectModelFromSystem();
         }
       }
-      
+
       // Try alternative detection methods
       return await this.detectModelFromSystem();
     } catch {
@@ -592,7 +714,7 @@ export class HardwareInfoUtil {
       // Enhanced detection for Allwinner-based Radxa devices
       if (await this.fileExists('/proc/cpuinfo')) {
         const cpuInfo = await this.readFile('/proc/cpuinfo');
-        
+
         // Look for CPU part information to identify specific ARM cores
         const cpuPartMatch = cpuInfo.match(/CPU part\s*:\s*0x([a-fA-F0-9]+)/);
         if (cpuPartMatch) {
@@ -601,22 +723,26 @@ export class HardwareInfoUtil {
           if (cpuPart === 'd05') {
             // Check for sun55iw3 identifier which is specific to H618
             if (await this.fileExists('/proc/device-tree/model')) {
-              const modelData = await this.readFileTrim('/proc/device-tree/model');
+              const modelData = await this.readFileTrim(
+                '/proc/device-tree/model',
+              );
               if (modelData.includes('sun55iw3')) {
                 return 'Cubie A5E'; // H618-based Radxa board
               }
             }
-            
+
             // Check device-tree compatible for Allwinner confirmation
             if (await this.fileExists('/proc/device-tree/compatible')) {
-              const compatibleData = await this.readFile('/proc/device-tree/compatible');
+              const compatibleData = await this.readFile(
+                '/proc/device-tree/compatible',
+              );
               if (compatibleData.includes('allwinner')) {
                 return 'Cubie A5E'; // Allwinner H618 in Radxa device
               }
             }
           }
         }
-        
+
         // Legacy hardware field check
         const hardwareMatch = cpuInfo.match(/Hardware\s*:\s*(.+)/i);
         if (hardwareMatch) {
@@ -627,15 +753,17 @@ export class HardwareInfoUtil {
           }
         }
       }
-      
+
       // Try board name from DMI
       if (await this.fileExists('/sys/class/dmi/id/board_name')) {
-        const boardName = await this.readFileTrim('/sys/class/dmi/id/board_name');
+        const boardName = await this.readFileTrim(
+          '/sys/class/dmi/id/board_name',
+        );
         if (boardName && boardName !== 'Unknown') {
           return boardName;
         }
       }
-      
+
       return 'Unknown Radxa Model';
     } catch {
       return 'Unknown Radxa Model';
@@ -647,20 +775,32 @@ export class HardwareInfoUtil {
     try {
       // Try DMI product name
       if (await this.fileExists('/sys/class/dmi/id/product_name')) {
-        const productName = await this.readFileTrim('/sys/class/dmi/id/product_name');
-        if (productName && productName !== 'To be filled by O.E.M.' && productName !== 'Unknown') {
+        const productName = await this.readFileTrim(
+          '/sys/class/dmi/id/product_name',
+        );
+        if (
+          productName &&
+          productName !== 'To be filled by O.E.M.' &&
+          productName !== 'Unknown'
+        ) {
           return productName;
         }
       }
-      
+
       // Try board name
       if (await this.fileExists('/sys/class/dmi/id/board_name')) {
-        const boardName = await this.readFileTrim('/sys/class/dmi/id/board_name');
-        if (boardName && boardName !== 'To be filled by O.E.M.' && boardName !== 'Unknown') {
+        const boardName = await this.readFileTrim(
+          '/sys/class/dmi/id/board_name',
+        );
+        if (
+          boardName &&
+          boardName !== 'To be filled by O.E.M.' &&
+          boardName !== 'Unknown'
+        ) {
           return boardName;
         }
       }
-      
+
       // Final fallback to architecture
       return os.arch().toUpperCase();
     } catch {
@@ -677,10 +817,12 @@ export class HardwareInfoUtil {
   static async getOsVersion(): Promise<string> {
     try {
       if (process.platform === 'win32') {
-        const output = (await this.execCommand(
-          'powershell -Command "Get-CimInstance -ClassName Win32_OperatingSystem | Select-Object -First 1 | ConvertTo-Json -Compress"',
-          5000,
-        )).trim();
+        const output = (
+          await this.execCommand(
+            'powershell -Command "Get-CimInstance -ClassName Win32_OperatingSystem | Select-Object -First 1 | ConvertTo-Json -Compress"',
+            5000,
+          )
+        ).trim();
         if (output) {
           const data = JSON.parse(output);
           const caption = data.Caption || 'Windows';
@@ -728,7 +870,9 @@ export class HardwareInfoUtil {
         return os.cpus().length;
       }
       return parseInt(
-        (await this.execCommand("lscpu | grep '^CPU(s):' | awk '{print $2}'")).trim(),
+        (
+          await this.execCommand("lscpu | grep '^CPU(s):' | awk '{print $2}'")
+        ).trim(),
       );
     } catch {
       return os.cpus().length;
@@ -845,10 +989,17 @@ export class HardwareInfoUtil {
   }
 
   /** ✅ Get CPU Temperature Based on OS */
-  static async getCpuTemperature(systemType: string, logger?: (message: string, level: string, category: string) => void): Promise<number> {
+  static async getCpuTemperature(
+    systemType: string,
+    logger?: (message: string, level: string, category: string) => void,
+  ): Promise<number> {
     const log = logger || (() => {}); // No-op if no logger provided
-    
-    log(`Getting CPU temperature for system type: ${systemType}`, 'DEBUG', 'hardware');
+
+    log(
+      `Getting CPU temperature for system type: ${systemType}`,
+      'DEBUG',
+      'hardware',
+    );
     try {
       if (process.platform === 'win32') {
         return await this.getWindowsCpuTemperature(log);
@@ -864,22 +1015,34 @@ export class HardwareInfoUtil {
           log('Using Linux temperature method', 'DEBUG', 'hardware');
           return await this.getLinuxCpuTemperature(log);
         default:
-          log(`Unknown system type: ${systemType}, returning 0`, 'DEBUG', 'hardware');
+          log(
+            `Unknown system type: ${systemType}, returning 0`,
+            'DEBUG',
+            'hardware',
+          );
           return 0;
       }
     } catch (error) {
-      log(`Failed to get CPU temperature: ${error instanceof Error ? error.message : String(error)}`, 'ERROR', 'hardware');
+      log(
+        `Failed to get CPU temperature: ${error instanceof Error ? error.message : String(error)}`,
+        'ERROR',
+        'hardware',
+      );
       return 0;
     }
   }
 
   /** ✅ Windows: Get CPU temperature via WMI (if available) */
-  private static async getWindowsCpuTemperature(log: (message: string, level: string, category: string) => void): Promise<number> {
+  private static async getWindowsCpuTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number> {
     try {
-      const output = (await this.execCommand(
-        'powershell -Command "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | Select-Object -First 1 -ExpandProperty CurrentTemperature"',
-        5000,
-      )).trim();
+      const output = (
+        await this.execCommand(
+          'powershell -Command "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | Select-Object -First 1 -ExpandProperty CurrentTemperature"',
+          5000,
+        )
+      ).trim();
 
       const rawValue = parseFloat(output);
       if (!isNaN(rawValue) && rawValue > 0) {
@@ -897,7 +1060,10 @@ export class HardwareInfoUtil {
   }
 
   /** ✅ Helper function to determine if error should be suppressed based on environment */
-  private static shouldSuppressError(systemType: string, errorMessage: string): boolean {
+  private static shouldSuppressError(
+    systemType: string,
+    errorMessage: string,
+  ): boolean {
     // Common errors that are expected in restricted environments
     const expectedErrors = [
       'permission denied',
@@ -909,14 +1075,18 @@ export class HardwareInfoUtil {
     ];
 
     const lowerErrorMessage = errorMessage.toLowerCase();
-    
+
     // Always suppress expected permission/availability errors in Termux
     if (systemType === 'termux') {
-      return expectedErrors.some(pattern => lowerErrorMessage.includes(pattern));
+      return expectedErrors.some((pattern) =>
+        lowerErrorMessage.includes(pattern),
+      );
     }
-    
+
     // For other systems, only suppress very common expected errors
-    return expectedErrors.slice(0, 3).some(pattern => lowerErrorMessage.includes(pattern));
+    return expectedErrors
+      .slice(0, 3)
+      .some((pattern) => lowerErrorMessage.includes(pattern));
   }
 
   /** ✅ Helper function to log errors conditionally */
@@ -925,20 +1095,26 @@ export class HardwareInfoUtil {
     errorMessage: string,
     log: (message: string, level: string, category: string) => void,
     context: string = '',
-    level: 'WARN' | 'ERROR' = 'WARN'
+    level: 'WARN' | 'ERROR' = 'WARN',
   ): void {
     if (!this.shouldSuppressError(systemType, errorMessage)) {
-      const fullMessage = context ? `${context}: ${errorMessage}` : errorMessage;
+      const fullMessage = context
+        ? `${context}: ${errorMessage}`
+        : errorMessage;
       log(fullMessage, level, 'hardware');
     }
   }
 
   /** ✅ Raspberry Pi: Get CPU Temp via vcgencmd */
-  private static async getVcgencmdTemperature(log: (message: string, level: string, category: string) => void): Promise<number> {
+  private static async getVcgencmdTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number> {
     try {
       if (await this.fileExists(this.VCGENCMD_PATH)) {
         await this.execCommand(`chmod +x ${this.VCGENCMD_PATH}`);
-        const tempOutput = await this.execCommand(`${this.VCGENCMD_PATH} measure_temp`);
+        const tempOutput = await this.execCommand(
+          `${this.VCGENCMD_PATH} measure_temp`,
+        );
         const match = tempOutput.match(/temp=([\d.]+)/);
         if (match) return parseFloat(match[1]);
       }
@@ -954,18 +1130,29 @@ export class HardwareInfoUtil {
   }
 
   /** ✅ Termux: Robust CPU temperature detection (with proper permission handling) */
-  private static async getTermuxCpuTemperature(log: (message: string, level: string, category: string) => void): Promise<number> {
+  private static async getTermuxCpuTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number> {
     const now = Date.now();
-    if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
+    if (
+      !this.lastTemperatureLogAt ||
+      now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+    ) {
       log('Starting Termux temperature detection...', 'DEBUG', 'hardware');
       this.lastTemperatureLogAt = now;
     }
-    
+
     try {
       // Method 1: Try vcgencmd with root first (for some rooted devices)
-      if (await this.isSuAvailable('termux') && await this.fileExists(this.VCGENCMD_PATH)) {
+      if (
+        (await this.isSuAvailable('termux')) &&
+        (await this.fileExists(this.VCGENCMD_PATH))
+      ) {
         try {
-          if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
+          if (
+            !this.lastTemperatureLogAt ||
+            now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+          ) {
             log('Trying vcgencmd with root...', 'DEBUG', 'hardware');
             this.lastTemperatureLogAt = now;
           }
@@ -977,29 +1164,45 @@ export class HardwareInfoUtil {
           if (match) {
             const temp = parseFloat(match[1]);
             const now = Date.now();
-            if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
+            if (
+              !this.lastTemperatureLogAt ||
+              now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+            ) {
               log(`vcgencmd temperature: ${temp}°C`, 'DEBUG', 'hardware');
               this.lastTemperatureLogAt = now;
             }
             return temp;
           }
         } catch (vcgencmdError) {
-          log(`vcgencmd failed: ${vcgencmdError instanceof Error ? vcgencmdError.message : String(vcgencmdError)}`, 'WARN', 'hardware');
+          log(
+            `vcgencmd failed: ${vcgencmdError instanceof Error ? vcgencmdError.message : String(vcgencmdError)}`,
+            'WARN',
+            'hardware',
+          );
         }
       }
 
       // Method 2: Try reading thermal zones with root access first
       if (await this.isSuAvailable('termux')) {
         try {
-          if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
-            log('Trying thermal zones with root access...', 'DEBUG', 'hardware');
+          if (
+            !this.lastTemperatureLogAt ||
+            now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+          ) {
+            log(
+              'Trying thermal zones with root access...',
+              'DEBUG',
+              'hardware',
+            );
             this.lastTemperatureLogAt = now;
           }
-          
+
           // Try to list thermal zones with root
-          const zonesOutput = (await this.execCommand(
-            'su -c "ls /sys/class/thermal/ 2>/dev/null | grep thermal_zone"',
-          )).trim();
+          const zonesOutput = (
+            await this.execCommand(
+              'su -c "ls /sys/class/thermal/ 2>/dev/null | grep thermal_zone"',
+            )
+          ).trim();
           if (zonesOutput) {
             const zones = zonesOutput
               .split('\n')
@@ -1009,22 +1212,27 @@ export class HardwareInfoUtil {
               'DEBUG',
               'hardware',
             );
-            
+
             const cpuTemps: number[] = [];
-            
+
             for (const zone of zones) {
               try {
                 // Try to read type and temperature with root
-                const typeOutput = (await this.execCommand(
-                  `su -c "cat /sys/class/thermal/${zone}/type 2>/dev/null"`,
-                ))
+                const typeOutput = (
+                  await this.execCommand(
+                    `su -c "cat /sys/class/thermal/${zone}/type 2>/dev/null"`,
+                  )
+                )
                   .trim()
                   .toLowerCase();
-                if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
+                if (
+                  !this.lastTemperatureLogAt ||
+                  now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+                ) {
                   log(`Zone ${zone} type: ${typeOutput}`, 'DEBUG', 'hardware');
                   this.lastTemperatureLogAt = now;
                 }
-                
+
                 // Skip non-CPU sensors
                 if (
                   typeOutput.includes('bms') ||
@@ -1043,9 +1251,11 @@ export class HardwareInfoUtil {
                   continue;
                 }
 
-                const tempRaw = (await this.execCommand(
-                  `su -c "cat /sys/class/thermal/${zone}/temp 2>/dev/null"`,
-                )).trim();
+                const tempRaw = (
+                  await this.execCommand(
+                    `su -c "cat /sys/class/thermal/${zone}/temp 2>/dev/null"`,
+                  )
+                ).trim();
                 let temp = parseInt(tempRaw);
 
                 if (typeOutput.includes('tsens')) {
@@ -1059,7 +1269,7 @@ export class HardwareInfoUtil {
                   'DEBUG',
                   'hardware',
                 );
-                
+
                 if (!isNaN(temp) && temp > 0 && temp < 150) {
                   cpuTemps.push(temp);
                 }
@@ -1096,27 +1306,45 @@ export class HardwareInfoUtil {
       try {
         log('Trying thermal zones without root...', 'DEBUG', 'hardware');
         const basePath = '/sys/class/thermal';
-        
+
         // Check if we can access the directory at all
         if (await this.fileExists(basePath)) {
           try {
-            const zones = (await this.readDir(basePath)).filter((z) => z.startsWith('thermal_zone'));
-            log(`Found ${zones.length} thermal zones without root: ${zones.join(', ')}`, 'DEBUG', 'hardware');
-            
-            let cpuTemps: number[] = [];
+            const zones = (await this.readDir(basePath)).filter((z) =>
+              z.startsWith('thermal_zone'),
+            );
+            log(
+              `Found ${zones.length} thermal zones without root: ${zones.join(', ')}`,
+              'DEBUG',
+              'hardware',
+            );
+
+            const cpuTemps: number[] = [];
 
             for (const zone of zones) {
               try {
                 const typePath = path.join(basePath, zone, 'type');
                 const tempPath = path.join(basePath, zone, 'temp');
-                
-                if (await this.fileExists(typePath) && await this.fileExists(tempPath)) {
-                  const type = (await this.readFileTrim(typePath)).toLowerCase();
-                  if (!this.lastTemperatureLogAt || now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL) {
-                    log(`Zone ${zone} type (no-root): ${type}`, 'DEBUG', 'hardware');
+
+                if (
+                  (await this.fileExists(typePath)) &&
+                  (await this.fileExists(tempPath))
+                ) {
+                  const type = (
+                    await this.readFileTrim(typePath)
+                  ).toLowerCase();
+                  if (
+                    !this.lastTemperatureLogAt ||
+                    now - this.lastTemperatureLogAt > this.TEMPERATURE_LOG_TTL
+                  ) {
+                    log(
+                      `Zone ${zone} type (no-root): ${type}`,
+                      'DEBUG',
+                      'hardware',
+                    );
                     this.lastTemperatureLogAt = now;
                   }
-                  
+
                   // Skip non-CPU sensors
                   if (
                     type.includes('bms') ||
@@ -1127,7 +1355,11 @@ export class HardwareInfoUtil {
                     type.includes('xo_therm') ||
                     type.includes('gpu')
                   ) {
-                    log(`Skipping non-CPU sensor: ${type}`, 'DEBUG', 'hardware');
+                    log(
+                      `Skipping non-CPU sensor: ${type}`,
+                      'DEBUG',
+                      'hardware',
+                    );
                     continue;
                   }
 
@@ -1147,46 +1379,70 @@ export class HardwareInfoUtil {
                   }
                 }
               } catch (zoneReadError) {
-                log(`Failed to read zone ${zone}: ${zoneReadError instanceof Error ? zoneReadError.message : String(zoneReadError)}`, 'WARN', 'hardware');
+                log(
+                  `Failed to read zone ${zone}: ${zoneReadError instanceof Error ? zoneReadError.message : String(zoneReadError)}`,
+                  'WARN',
+                  'hardware',
+                );
                 continue;
               }
             }
 
             if (cpuTemps.length > 0) {
               const maxTemp = Math.max(...cpuTemps);
-              log(`Using max CPU temperature from thermal zones (no-root): ${maxTemp}°C`, 'INFO', 'hardware');
+              log(
+                `Using max CPU temperature from thermal zones (no-root): ${maxTemp}°C`,
+                'INFO',
+                'hardware',
+              );
               return maxTemp;
             }
           } catch (thermalScanError) {
             this.logConditionalError(
               'termux',
-              thermalScanError instanceof Error ? thermalScanError.message : String(thermalScanError),
+              thermalScanError instanceof Error
+                ? thermalScanError.message
+                : String(thermalScanError),
               log,
-              'Failed to scan thermal directory'
+              'Failed to scan thermal directory',
             );
           }
         }
       } catch (thermalAccessError) {
-        log(`Cannot access thermal zones: ${thermalAccessError instanceof Error ? thermalAccessError.message : String(thermalAccessError)}`, 'WARN', 'hardware');
+        log(
+          `Cannot access thermal zones: ${thermalAccessError instanceof Error ? thermalAccessError.message : String(thermalAccessError)}`,
+          'WARN',
+          'hardware',
+        );
       }
 
       // Method 4: Try individual thermal zone files with root (fallback)
       if (await this.isSuAvailable('termux')) {
-        log('Trying individual thermal zone files with root...', 'DEBUG', 'hardware');
+        log(
+          'Trying individual thermal zone files with root...',
+          'DEBUG',
+          'hardware',
+        );
         for (let i = 0; i < 10; i++) {
           try {
-            const tempRaw = (await this.execCommand(
-              `su -c "cat /sys/class/thermal/thermal_zone${i}/temp 2>/dev/null"`,
-            )).trim();
-            
+            const tempRaw = (
+              await this.execCommand(
+                `su -c "cat /sys/class/thermal/thermal_zone${i}/temp 2>/dev/null"`,
+              )
+            ).trim();
+
             if (tempRaw) {
               let temp = parseInt(tempRaw);
               if (temp > 1000) temp = temp / 1000; // Convert from millidegrees
-              
+
               log(`Thermal zone ${i}: ${temp}°C`, 'DEBUG', 'hardware');
-              
+
               if (!isNaN(temp) && temp > 0 && temp < 150) {
-                log(`Using thermal zone ${i} temperature: ${temp}°C`, 'INFO', 'hardware');
+                log(
+                  `Using thermal zone ${i} temperature: ${temp}°C`,
+                  'INFO',
+                  'hardware',
+                );
                 return temp;
               }
             }
@@ -1198,9 +1454,12 @@ export class HardwareInfoUtil {
       }
 
       // Method 5: Fallback to Linux method (might work on some Termux setups)
-      log('Falling back to Linux temperature detection...', 'DEBUG', 'hardware');
+      log(
+        'Falling back to Linux temperature detection...',
+        'DEBUG',
+        'hardware',
+      );
       return await this.getLinuxCpuTemperature(log);
-      
     } catch (error) {
       log(
         `Failed to get Termux temperature: ${error instanceof Error ? error.message : String(error)}`,
@@ -1212,16 +1471,18 @@ export class HardwareInfoUtil {
   }
 
   /** ✅ Linux: Default Method for CPU Temperature with better fallbacks and debugging */
-  private static async getLinuxCpuTemperature(log: (message: string, level: string, category: string) => void): Promise<number> {
+  private static async getLinuxCpuTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number> {
     try {
       log('Starting Linux CPU temperature detection...', 'DEBUG', 'hardware');
 
       // Method 1: Try thermal zone (most reliable for most systems)
       if (await this.fileExists('/sys/class/thermal/thermal_zone0/temp')) {
         try {
-          const tempRaw = (await this.execCommand(
-            'cat /sys/class/thermal/thermal_zone0/temp',
-          )).trim();
+          const tempRaw = (
+            await this.execCommand('cat /sys/class/thermal/thermal_zone0/temp')
+          ).trim();
           const temp = parseInt(tempRaw) / 1000;
           log(`Thermal zone 0: ${temp}°C`, 'DEBUG', 'hardware');
           if (!isNaN(temp) && temp > 0 && temp < 150) {
@@ -1356,7 +1617,11 @@ export class HardwareInfoUtil {
         const tempLines = sensorsOutput
           .split('\n')
           .filter((line) => line.includes('°C'));
-        log(`Found ${tempLines.length} temperature lines:`, 'DEBUG', 'hardware');
+        log(
+          `Found ${tempLines.length} temperature lines:`,
+          'DEBUG',
+          'hardware',
+        );
         tempLines.forEach((line, index) => {
           log(`Temp line ${index + 1}: ${line.trim()}`, 'DEBUG', 'hardware');
         });
@@ -1391,9 +1656,11 @@ export class HardwareInfoUtil {
       } catch (sensorsError) {
         this.logConditionalError(
           'linux',
-          sensorsError instanceof Error ? sensorsError.message : String(sensorsError),
+          sensorsError instanceof Error
+            ? sensorsError.message
+            : String(sensorsError),
           log,
-          'Sensors command failed'
+          'Sensors command failed',
         );
       }
 
@@ -1416,7 +1683,9 @@ export class HardwareInfoUtil {
           try {
             const nameFile = `${hwmonPath}/name`;
             if (await this.fileExists(nameFile)) {
-              const sensorName = (await this.readFileTrim(nameFile)).toLowerCase();
+              const sensorName = (
+                await this.readFileTrim(nameFile)
+              ).toLowerCase();
               log(`Checking hwmon sensor: ${sensorName}`, 'DEBUG', 'hardware');
 
               // Look for CPU-related sensor names
@@ -1461,9 +1730,11 @@ export class HardwareInfoUtil {
       } catch (hwmonListError) {
         this.logConditionalError(
           'linux',
-          hwmonListError instanceof Error ? hwmonListError.message : String(hwmonListError),
+          hwmonListError instanceof Error
+            ? hwmonListError.message
+            : String(hwmonListError),
           log,
-          'Failed to list hwmon directories'
+          'Failed to list hwmon directories',
         );
       }
 
@@ -1485,7 +1756,8 @@ export class HardwareInfoUtil {
           }
         }
       } catch (acpiError) {
-        const errorMessage = acpiError instanceof Error ? acpiError.message : String(acpiError);
+        const errorMessage =
+          acpiError instanceof Error ? acpiError.message : String(acpiError);
         HardwareInfoUtil.logConditionalError(
           'linux',
           errorMessage,
@@ -1507,7 +1779,11 @@ export class HardwareInfoUtil {
             const tempOutput = await this.execCommand(
               `cat /proc/acpi/thermal_zone/${zones[0]}/temperature`,
             );
-            log(`Thermal zone output: ${tempOutput.trim()}`, 'DEBUG', 'hardware');
+            log(
+              `Thermal zone output: ${tempOutput.trim()}`,
+              'DEBUG',
+              'hardware',
+            );
             const match = tempOutput.match(/(\d+)/);
             if (match) {
               const temp = parseInt(match[0]);
@@ -1524,7 +1800,10 @@ export class HardwareInfoUtil {
           }
         }
       } catch (procAcpiError) {
-        const errorMessage = procAcpiError instanceof Error ? procAcpiError.message : String(procAcpiError);
+        const errorMessage =
+          procAcpiError instanceof Error
+            ? procAcpiError.message
+            : String(procAcpiError);
         HardwareInfoUtil.logConditionalError(
           'linux',
           errorMessage,
@@ -1559,7 +1838,10 @@ export class HardwareInfoUtil {
           }
         }
       } catch (directAmdError) {
-        const errorMessage = directAmdError instanceof Error ? directAmdError.message : String(directAmdError);
+        const errorMessage =
+          directAmdError instanceof Error
+            ? directAmdError.message
+            : String(directAmdError);
         HardwareInfoUtil.logConditionalError(
           'linux',
           errorMessage,
@@ -1577,7 +1859,8 @@ export class HardwareInfoUtil {
       );
       return 0;
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       HardwareInfoUtil.logConditionalError(
         'linux',
         errorMessage,
@@ -1612,14 +1895,18 @@ export class HardwareInfoUtil {
   static async isSuAvailable(systemType: string): Promise<boolean> {
     if (systemType !== 'termux') return false;
     try {
-      return (await this.execCommand('su -c "echo rooted" 2>/dev/null')).includes('rooted');
+      return (
+        await this.execCommand('su -c "echo rooted" 2>/dev/null')
+      ).includes('rooted');
     } catch {
       return false;
     }
   }
 
   /** ✅ Run a command with fallback to `su` in Termux */
-  private static async runCommandWithSuFallback(command: string): Promise<string> {
+  private static async runCommandWithSuFallback(
+    command: string,
+  ): Promise<string> {
     try {
       return (await this.execCommand(command)).trim();
     } catch {

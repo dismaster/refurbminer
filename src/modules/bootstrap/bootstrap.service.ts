@@ -129,7 +129,10 @@ export class BootstrapService implements OnModuleInit {
           );
           await new Promise((res) => setTimeout(res, registrationDelay));
           // Escalating backoff, capped at 60s
-          registrationDelay = Math.min(Math.round(registrationDelay * 1.5), 60000);
+          registrationDelay = Math.min(
+            Math.round(registrationDelay * 1.5),
+            60000,
+          );
         }
       }
     } // --- END ENFORCE ---
@@ -140,7 +143,7 @@ export class BootstrapService implements OnModuleInit {
       'INFO',
       'bootstrap',
     );
-    
+
     try {
       // Step 1: Trigger config sync to get schedules and configuration
       await this.configService.triggerConfigSyncAfterRegistration();
@@ -205,15 +208,15 @@ export class BootstrapService implements OnModuleInit {
   /** ✅ Ensure required environment variables exist in .env file */
   private async ensureEnvironmentVariables() {
     const envPath = '.env';
-    
+
     // Default environment variables that should always exist
     const requiredEnvVars = {
-      'LOG_LEVEL': 'INFO',
-      'LOG_TO_CONSOLE': 'true',
-      'SEND_LOGS_TO_BACKEND': 'false',
-      'BACKEND_LOG_LEVEL': 'WARN',
-      'API_URL': 'https://api.refurbminer.de',
-      'RIG_TOKEN': ''
+      LOG_LEVEL: 'INFO',
+      LOG_TO_CONSOLE: 'true',
+      SEND_LOGS_TO_BACKEND: 'false',
+      BACKEND_LOG_LEVEL: 'WARN',
+      API_URL: 'https://api.refurbminer.de',
+      RIG_TOKEN: '',
     };
 
     let envContent = '';
@@ -240,18 +243,29 @@ export class BootstrapService implements OnModuleInit {
           'INFO',
           'bootstrap',
         );
-        
+
         // Add the variable to the appropriate section
-        if (key.startsWith('LOG_') || key.includes('BACKEND_LOG') || key === 'SEND_LOGS_TO_BACKEND') {
+        if (
+          key.startsWith('LOG_') ||
+          key.includes('BACKEND_LOG') ||
+          key === 'SEND_LOGS_TO_BACKEND'
+        ) {
           // Add to logging section
           if (!envContent.includes('##### Logging Module')) {
             envContent += '\n##### Logging Module\n';
-            envContent += '# LOG_LEVEL controls verbosity: ERROR < WARN < INFO < DEBUG < VERBOSE\n';
+            envContent +=
+              '# LOG_LEVEL controls verbosity: ERROR < WARN < INFO < DEBUG < VERBOSE\n';
           }
-          if (key === 'SEND_LOGS_TO_BACKEND' && !envContent.includes('# Backend logging configuration')) {
+          if (
+            key === 'SEND_LOGS_TO_BACKEND' &&
+            !envContent.includes('# Backend logging configuration')
+          ) {
             envContent += '# Backend logging configuration\n';
           }
-          if (key === 'BACKEND_LOG_LEVEL' && !envContent.includes('# Backend log level')) {
+          if (
+            key === 'BACKEND_LOG_LEVEL' &&
+            !envContent.includes('# Backend log level')
+          ) {
             envContent += '# Backend log level\n';
           }
         } else if (key === 'API_URL' || key === 'RIG_TOKEN') {
@@ -265,7 +279,7 @@ export class BootstrapService implements OnModuleInit {
         if (envContent.length > 0 && !envContent.endsWith('\n')) {
           envContent += '\n';
         }
-        
+
         envContent += `${key}=${defaultValue}\n`;
         needsUpdate = true;
       }
@@ -279,7 +293,7 @@ export class BootstrapService implements OnModuleInit {
         'INFO',
         'bootstrap',
       );
-      
+
       // Reload environment variables
       dotenv.config();
     }
@@ -288,14 +302,15 @@ export class BootstrapService implements OnModuleInit {
   /** ✅ Check CPU Compatibility */
   private async checkCPUCompatibility() {
     try {
-      const systemInfo = (await this.deviceMonitoringService.getSystemInfo()) as {
-        cpuInfo?: {
-          architecture?: string;
-          aesSupport?: boolean;
-          pmullSupport?: boolean;
-          model?: string;
+      const systemInfo =
+        (await this.deviceMonitoringService.getSystemInfo()) as {
+          cpuInfo?: {
+            architecture?: string;
+            aesSupport?: boolean;
+            pmullSupport?: boolean;
+            model?: string;
+          };
         };
-      };
       const cpuInfo = systemInfo.cpuInfo || {};
       const architecture = cpuInfo.architecture || '';
       const aesSupport = !!cpuInfo.aesSupport;
@@ -407,7 +422,7 @@ export class BootstrapService implements OnModuleInit {
         };
       };
       const ipAddress = await this.deviceMonitoringService.getIPAddress();
-      
+
       // Add miningCpus to metadata for backend registration
       const cpuInfo = metadata.cpuInfo || {
         architecture: '64-bit',
@@ -422,13 +437,13 @@ export class BootstrapService implements OnModuleInit {
         miningCpus: cpuInfo.cores || 8, // Just the count, not an array
         lastSeenIp: ipAddress,
       };
-      
+
       this.loggingService.log(
         `Registering with metadata: ${JSON.stringify(registrationMetadata, null, 2)}`,
         'DEBUG',
         'bootstrap',
       );
-      
+
       const response = (await this.apiService.registerMiner(
         registrationMetadata,
         ipAddress,
@@ -493,9 +508,11 @@ export class BootstrapService implements OnModuleInit {
 
     try {
       // Get list of screen sessions
-      const screenList = (await execCommand('screen -list', {
-        stdio: 'pipe',
-      })).trim();
+      const screenList = (
+        await execCommand('screen -list', {
+          stdio: 'pipe',
+        })
+      ).trim();
 
       this.loggingService.log(
         `Current screen sessions: ${screenList}`,
@@ -506,7 +523,9 @@ export class BootstrapService implements OnModuleInit {
       // Only find truly dead sessions (not detached ones that might be running)
       const deadSessions = screenList
         .split('\n')
-        .filter((line) => line.includes('Dead') || line.includes('Remote or dead'))
+        .filter(
+          (line) => line.includes('Dead') || line.includes('Remote or dead'),
+        )
         .map((line) => {
           const match = line.match(/^\s*(\d+\.\S+)/);
           return match ? match[1] : null;
@@ -522,7 +541,9 @@ export class BootstrapService implements OnModuleInit {
             'bootstrap',
           );
           try {
-            await execCommand(`screen -S ${sessionId} -X quit`, { stdio: 'ignore' });
+            await execCommand(`screen -S ${sessionId} -X quit`, {
+              stdio: 'ignore',
+            });
           } catch (error) {
             // Session might already be gone, ignore errors
           }
@@ -563,14 +584,19 @@ export class BootstrapService implements OnModuleInit {
         const screenDir = `${process.env.HOME}/.screen`;
         if (await this.fileExists(screenDir)) {
           // Get current screen list after wipe to see what's still there
-          const remainingList = (await execCommand('screen -list 2>/dev/null || true', {
-            stdio: 'pipe',
-          })).trim();
+          const remainingList = (
+            await execCommand('screen -list 2>/dev/null || true', {
+              stdio: 'pipe',
+            })
+          ).trim();
 
           // Find socket files that correspond to "Remote or dead" sessions
           const deadSocketsToRemove = remainingList
             .split('\n')
-            .filter((line) => line.includes('Dead') || line.includes('Remote or dead'))
+            .filter(
+              (line) =>
+                line.includes('Dead') || line.includes('Remote or dead'),
+            )
             .map((line) => {
               const match = line.match(/^\s*(\d+\.\S+)/);
               return match ? match[1] : null;
@@ -620,8 +646,7 @@ export class BootstrapService implements OnModuleInit {
       // Log remaining detached sessions but don't kill them
       const detachedSessions = screenList
         .split('\n')
-        .filter((line) => line.includes('Detached'))
-        .length;
+        .filter((line) => line.includes('Detached')).length;
 
       if (detachedSessions > 0) {
         this.loggingService.log(
@@ -631,7 +656,8 @@ export class BootstrapService implements OnModuleInit {
         );
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       this.loggingService.log(
         `Screen cleanup error: ${errorMessage}`,
         'WARN',

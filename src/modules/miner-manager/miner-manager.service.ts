@@ -116,9 +116,13 @@ export class MinerManagerService
     private readonly networkMonitoringService: NetworkMonitoringService,
   ) {}
 
-  async onModuleInit() {
+  onModuleInit() {
     if (MinerManagerService.isInitialized) {
-      this.loggingService.log('⚠️ MinerManager already initialized, skipping...', 'WARN', 'miner-manager');
+      this.loggingService.log(
+        '⚠️ MinerManager already initialized, skipping...',
+        'WARN',
+        'miner-manager',
+      );
       return;
     }
 
@@ -162,9 +166,9 @@ export class MinerManagerService
     }, 30000); // Every 30 seconds for responsive crash detection
 
     // Cleanup interval - runs every hour
-        this.cleanupInterval = setInterval(() => {
-          void this.runCleanup();
-        }, 3600000); // Every hour
+    this.cleanupInterval = setInterval(() => {
+      void this.runCleanup();
+    }, 3600000); // Every hour
 
     // Run initial checks
     void this.runMonitoringCycle();
@@ -371,8 +375,8 @@ export class MinerManagerService
     }
 
     this.cleanupInFlight = true;
-        try {
-          await this.performCleanup();
+    try {
+      await this.performCleanup();
     } catch (error) {
       this.loggingService.log(
         `❌ Cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -1004,12 +1008,16 @@ export class MinerManagerService
   /**
    * Analyze miner output for errors and issues
    */
-  private async analyzeOutput(output: string, minerSoftware?: string): Promise<boolean> {
+  private async analyzeOutput(
+    output: string,
+    minerSoftware?: string,
+  ): Promise<boolean> {
     try {
       // Detect miner software if not provided
       if (!minerSoftware) {
         minerSoftware =
-          this.detectMinerFromOutput(output) || (await this.getMinerFromFlightsheet());
+          this.detectMinerFromOutput(output) ||
+          (await this.getMinerFromFlightsheet());
       }
 
       this.loggingService.log(
@@ -1020,10 +1028,11 @@ export class MinerManagerService
 
       // Check current network status
       const isNetworkDown = this.networkMonitoringService.isNetworkDown();
-      
+
       // Get both network and critical error patterns
       const networkErrorPatterns = this.getNetworkErrorPatterns();
-      const criticalErrorPatterns = this.getCriticalErrorPatterns(minerSoftware);
+      const criticalErrorPatterns =
+        this.getCriticalErrorPatterns(minerSoftware);
 
       let hasCriticalErrors = false;
       let hasNetworkErrors = false;
@@ -1037,7 +1046,7 @@ export class MinerManagerService
             isNetworkError = true;
             hasNetworkErrors = true;
             const errorKey = line.trim();
-            
+
             if (isNetworkDown) {
               // Network is down - this is expected, don't treat as an error
               this.loggingService.log(
@@ -1060,7 +1069,7 @@ export class MinerManagerService
             break;
           }
         }
-        
+
         // If not a network error, check if it's a critical error
         if (!isNetworkError) {
           for (const pattern of criticalErrorPatterns) {
@@ -1080,14 +1089,15 @@ export class MinerManagerService
             }
           }
         }
-        
+
         if (hasCriticalErrors) break;
       }
 
       // Only consider it an error requiring restart if:
       // 1. There are critical errors (always restart), OR
       // 2. There are network errors AND network is NOT down (unexpected connection issue)
-      const hasErrors = hasCriticalErrors || (hasNetworkErrors && !isNetworkDown);
+      const hasErrors =
+        hasCriticalErrors || (hasNetworkErrors && !isNetworkDown);
 
       // Check for recent activity using miner-specific patterns
       const now = new Date();
@@ -1495,7 +1505,10 @@ export class MinerManagerService
     return false;
   }
 
-  private async execCommand(command: string, timeout: number = 5000): Promise<string> {
+  private async execCommand(
+    command: string,
+    timeout: number = 5000,
+  ): Promise<string> {
     if (process.platform === 'win32' && command.includes('screen')) {
       this.loggingService.log(
         `⚠️ Skipping screen command on Windows: ${command}`,
@@ -1515,18 +1528,22 @@ export class MinerManagerService
     }
 
     return new Promise((resolve, reject) => {
-      const child = exec(command, { timeout, encoding: 'utf8' }, (error, stdout, stderr) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        if (stderr && stderr.trim().length > 0) {
-          // Treat stderr as non-fatal; return stdout for compatibility
+      const child = exec(
+        command,
+        { timeout, encoding: 'utf8' },
+        (error, stdout, stderr) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          if (stderr && stderr.trim().length > 0) {
+            // Treat stderr as non-fatal; return stdout for compatibility
+            resolve(stdout ?? '');
+            return;
+          }
           resolve(stdout ?? '');
-          return;
-        }
-        resolve(stdout ?? '');
-      });
+        },
+      );
 
       child.on('error', (err) => reject(err));
     });
@@ -1535,7 +1552,8 @@ export class MinerManagerService
   public async isMinerRunningAsync(): Promise<boolean> {
     try {
       if (process.platform === 'win32') {
-        const isRunning = !!this.minerProcess && this.minerProcess.exitCode === null;
+        const isRunning =
+          !!this.minerProcess && this.minerProcess.exitCode === null;
         this.updateMinerRunningCache(isRunning);
         return isRunning;
       }
@@ -1605,7 +1623,10 @@ export class MinerManagerService
       return undefined;
     }
 
-    if (Date.now() - this.minerRunningCache.timestamp > this.MINER_RUNNING_TTL) {
+    if (
+      Date.now() - this.minerRunningCache.timestamp >
+      this.MINER_RUNNING_TTL
+    ) {
       return undefined;
     }
 
@@ -1617,7 +1638,10 @@ export class MinerManagerService
       return false;
     }
 
-    return Date.now() - this.screenAvailabilityCache.timestamp < this.SCREEN_AVAILABILITY_TTL;
+    return (
+      Date.now() - this.screenAvailabilityCache.timestamp <
+      this.SCREEN_AVAILABILITY_TTL
+    );
   }
 
   private async isScreenAvailable(): Promise<boolean> {
@@ -1664,7 +1688,10 @@ export class MinerManagerService
    * screen -dmS registers the session before returning, but we retry a few
    * times to avoid a false negative from a transient race.
    */
-  private async waitForMinerSession(attempts = 3, delayMs = 400): Promise<number> {
+  private async waitForMinerSession(
+    attempts = 3,
+    delayMs = 400,
+  ): Promise<number> {
     for (let i = 0; i < attempts; i++) {
       const count = await this.getMinerSessionCountAsync();
       if (count > 0) {
@@ -1691,7 +1718,10 @@ export class MinerManagerService
         return;
       }
 
-      const output = await this.execCommand(`screen -ls | grep ${this.minerScreen}`, 5000);
+      const output = await this.execCommand(
+        `screen -ls | grep ${this.minerScreen}`,
+        5000,
+      );
 
       if (output.trim()) {
         // Extract session IDs from screen -ls output
@@ -1715,7 +1745,10 @@ export class MinerManagerService
           // Kill all miner sessions
           for (const sessionId of sessionIds) {
             try {
-              await this.execCommand(`screen -X -S ${sessionId}.${this.minerScreen} quit`, 5000);
+              await this.execCommand(
+                `screen -X -S ${sessionId}.${this.minerScreen} quit`,
+                5000,
+              );
               this.loggingService.log(
                 `✅ Cleaned up session: ${sessionId}.${this.minerScreen}`,
                 'DEBUG',
@@ -1841,9 +1874,10 @@ export class MinerManagerService
 
       const configPath = `apps/${miner}/config.json`;
       const minerExecutableBase = `apps/${miner}/${miner}`;
-      const minerExecutable = process.platform === 'win32'
-        ? `${minerExecutableBase}.exe`
-        : minerExecutableBase;
+      const minerExecutable =
+        process.platform === 'win32'
+          ? `${minerExecutableBase}.exe`
+          : minerExecutableBase;
 
       const configExists = await this.fileExists(configPath);
       const execExists = await this.fileExists(minerExecutable);
@@ -1982,7 +2016,10 @@ export class MinerManagerService
             process.kill(this.minerProcess.pid);
           } catch {
             try {
-              await this.execCommand(`taskkill /PID ${this.minerProcess.pid} /T /F`, 5000);
+              await this.execCommand(
+                `taskkill /PID ${this.minerProcess.pid} /T /F`,
+                5000,
+              );
             } catch {
               // Ignore taskkill errors
             }
@@ -1995,9 +2032,17 @@ export class MinerManagerService
         if (isManualStop) {
           this.isManuallyStoppedByUser = true;
           this.manualStopTime = new Date();
-          this.loggingService.log('✋ Miner manually stopped by user', 'INFO', 'miner-manager');
+          this.loggingService.log(
+            '✋ Miner manually stopped by user',
+            'INFO',
+            'miner-manager',
+          );
         } else {
-          this.loggingService.log('✅ Miner stopped successfully', 'INFO', 'miner-manager');
+          this.loggingService.log(
+            '✅ Miner stopped successfully',
+            'INFO',
+            'miner-manager',
+          );
         }
 
         return true;
@@ -2089,11 +2134,11 @@ export class MinerManagerService
   async fetchAndUpdateFlightsheet(): Promise<boolean> {
     try {
       // Add timeout protection for flightsheet update to prevent hanging
-      const updated = (await withTimeout(
+      const updated = await withTimeout(
         this.flightsheetService.updateFlightsheet(),
         25000,
         'Flightsheet update timeout after 25 seconds',
-      )) as boolean;
+      );
 
       const miner = await this.getMinerFromFlightsheet();
 
@@ -2808,7 +2853,8 @@ export class MinerManagerService
             'miner-manager',
           );
 
-          const success = await this.minerSoftwareService.downloadXmrigBinary(compatibility);
+          const success =
+            await this.minerSoftwareService.downloadXmrigBinary(compatibility);
           if (success) {
             this.loggingService.log(
               '🎉 XMRig Windows download completed successfully!',

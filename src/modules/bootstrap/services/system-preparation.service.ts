@@ -29,7 +29,11 @@ export class SystemPreparationService {
       let needsCompilationTools = false;
       try {
         const config = await this.configService.getConfig();
-        if (config && config.minerSoftware && config.minerSoftware.toLowerCase() === 'xmrig') {
+        if (
+          config &&
+          config.minerSoftware &&
+          config.minerSoftware.toLowerCase() === 'xmrig'
+        ) {
           needsCompilationTools = true;
           this.loggingService.log(
             '🔧 XMRig detected in config - compilation tools will be installed',
@@ -129,7 +133,7 @@ export class SystemPreparationService {
           'INFO',
           'bootstrap',
         );
-        
+
         // Just verify that essential tools are available
         await this.verifyEssentialTools();
         return;
@@ -149,7 +153,8 @@ export class SystemPreparationService {
         );
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       this.loggingService.log(
         `Dependency verification failed: ${errorMessage}`,
         'WARN',
@@ -178,7 +183,13 @@ export class SystemPreparationService {
     await this.setupPackageRepositories(packageManager, sudoPrefix, osType);
 
     // Install package groups with fallback
-    const packageGroups = ['essential', 'compilation', 'network', 'system', 'hardware'];
+    const packageGroups = [
+      'essential',
+      'compilation',
+      'network',
+      'system',
+      'hardware',
+    ];
     let successfulInstalls = 0;
     let totalAttempts = 0;
 
@@ -211,7 +222,11 @@ export class SystemPreparationService {
       totalAttempts++;
       if (success) {
         successfulInstalls++;
-      } else if (group === 'network' && packageMap.networkFallback && packageMap.networkFallback.length > 0) {
+      } else if (
+        group === 'network' &&
+        packageMap.networkFallback &&
+        packageMap.networkFallback.length > 0
+      ) {
         // Try fallback network packages
         this.loggingService.log(
           `Trying fallback network packages: ${packageMap.networkFallback.join(', ')}`,
@@ -241,7 +256,7 @@ export class SystemPreparationService {
     await this.verifyNetworkTools();
 
     // Install individual network tools as fallback if needed
-    await this.installIndividualNetworkTools(packageManager, sudoPrefix, 'INFO');
+    await this.installIndividualNetworkTools(packageManager, sudoPrefix);
   }
 
   private async installPackageGroup(
@@ -316,10 +331,14 @@ export class SystemPreparationService {
       });
       return true;
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
 
       // Check if it's a timeout error - packages might have installed successfully
-      if (errorMessage.includes('ETIMEDOUT') || errorMessage.includes('timeout')) {
+      if (
+        errorMessage.includes('ETIMEDOUT') ||
+        errorMessage.includes('timeout')
+      ) {
         this.loggingService.log(
           `Package installation timed out, verifying if packages were actually installed...`,
           'INFO',
@@ -401,7 +420,9 @@ export class SystemPreparationService {
             break;
           default:
             // Try generic command check for essential packages
-            if (['curl', 'screen', 'git', 'make', 'clang', 'cmake'].includes(pkg)) {
+            if (
+              ['curl', 'screen', 'git', 'make', 'clang', 'cmake'].includes(pkg)
+            ) {
               await execCommand(`command -v ${pkg}`, { stdio: 'ignore' });
               installedCount++;
             }
@@ -449,12 +470,13 @@ export class SystemPreparationService {
       // Setup minimal repository if needed
       if (
         !(await fileExists('/etc/apt/sources.list')) ||
-        (await fs.promises.readFile('/etc/apt/sources.list', 'utf8')).trim() === ''
+        (await fs.promises.readFile('/etc/apt/sources.list', 'utf8')).trim() ===
+          ''
       ) {
         try {
-          const distro = (await execCommand(
-            'lsb_release -sc 2>/dev/null || echo bookworm',
-          )).trim();
+          const distro = (
+            await execCommand('lsb_release -sc 2>/dev/null || echo bookworm')
+          ).trim();
 
           const sourcesList =
             osType === 'raspberry-pi'
@@ -473,7 +495,8 @@ export class SystemPreparationService {
             timeout: 30000,
           });
         } catch (repoError) {
-          const errorMessage = repoError instanceof Error ? repoError.message : String(repoError);
+          const errorMessage =
+            repoError instanceof Error ? repoError.message : String(repoError);
           this.loggingService.log(
             `Repository setup failed: ${errorMessage}`,
             'WARN',
@@ -561,7 +584,8 @@ export class SystemPreparationService {
         'bootstrap',
       );
 
-      for (const repo of termuxRepos.slice(1)) { // Skip the main repo since we tried it
+      for (const repo of termuxRepos.slice(1)) {
+        // Skip the main repo since we tried it
         try {
           this.loggingService.log(
             `Trying ${repo.name}...`,
@@ -595,7 +619,8 @@ export class SystemPreparationService {
           );
           break;
         } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
+          const errorMessage =
+            error instanceof Error ? error.message : String(error);
           const mirrorSyncing = this.isTermuxMirrorSyncError(errorMessage);
           this.loggingService.log(
             `${repo.name} failed: ${errorMessage}`,
@@ -680,7 +705,8 @@ export class SystemPreparationService {
         return true;
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       this.loggingService.log(
         `Failed to update Termux sources list: ${errorMessage}`,
         'WARN',
@@ -735,7 +761,7 @@ export class SystemPreparationService {
           'WARN',
           'bootstrap',
         );
-        
+
         // If it failed, it might be waiting for input - try to kill it
         try {
           await execCommand('pkill -f "dpkg --configure"', { timeout: 5000 });
@@ -764,7 +790,6 @@ export class SystemPreparationService {
   private async installIndividualNetworkTools(
     packageManager: string,
     sudoPrefix: string,
-    logLevel: string,
   ): Promise<void> {
     const networkTools = [
       { pkg: 'netcat-openbsd', alt: 'netcat' },
@@ -842,11 +867,31 @@ export class SystemPreparationService {
   /** Verify that essential tools are available without installing packages */
   private async verifyEssentialTools(): Promise<void> {
     const essentialTools = [
-      { command: 'curl', required: true, description: 'HTTP client for API communication' },
-      { command: 'screen', required: true, description: 'Terminal multiplexer for background processes' },
-      { command: 'git', required: false, description: 'Version control system' },
-      { command: 'nc', required: false, description: 'Network connectivity testing' },
-      { command: 'ping', required: false, description: 'Network connectivity testing' },
+      {
+        command: 'curl',
+        required: true,
+        description: 'HTTP client for API communication',
+      },
+      {
+        command: 'screen',
+        required: true,
+        description: 'Terminal multiplexer for background processes',
+      },
+      {
+        command: 'git',
+        required: false,
+        description: 'Version control system',
+      },
+      {
+        command: 'nc',
+        required: false,
+        description: 'Network connectivity testing',
+      },
+      {
+        command: 'ping',
+        required: false,
+        description: 'Network connectivity testing',
+      },
     ];
 
     const available: string[] = [];
@@ -935,11 +980,19 @@ export class SystemPreparationService {
       }
 
       // Test critical commands that depend on system libraries
-      const criticalCommands: { cmd: string; name: string; dependsOn: string }[] = [
+      const criticalCommands: {
+        cmd: string;
+        name: string;
+        dependsOn: string;
+      }[] = [
         { cmd: 'screen -ls', name: 'screen', dependsOn: 'libtermux-auth.so' },
         { cmd: 'chmod --version', name: 'chmod', dependsOn: 'libc.so' },
         { cmd: 'ls -la /tmp', name: 'ls', dependsOn: 'libc.so' },
-        { cmd: 'curl --version', name: 'curl', dependsOn: 'libcurl.so / libngtcp2.so' },
+        {
+          cmd: 'curl --version',
+          name: 'curl',
+          dependsOn: 'libcurl.so / libngtcp2.so',
+        },
       ];
 
       // ccminer links against libcurl as well, so a libcurl mismatch takes
@@ -958,7 +1011,8 @@ export class SystemPreparationService {
         try {
           await execCommand(test.cmd, { stdio: 'ignore', timeout: 5000 });
         } catch (error) {
-          const errorMsg = error instanceof Error ? error.message : String(error);
+          const errorMsg =
+            error instanceof Error ? error.message : String(error);
 
           // Check if this is a library error
           if (
@@ -1117,7 +1171,8 @@ export class SystemPreparationService {
             'bootstrap',
           );
         } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
+          const errorMessage =
+            error instanceof Error ? error.message : String(error);
           this.loggingService.log(
             `Failed to set executable permissions for ${name}: ${errorMessage}`,
             'ERROR',

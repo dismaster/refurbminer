@@ -53,14 +53,15 @@ export class EnvironmentConfigUtil {
     // Determine optimal RandomX mode
     // Mobile devices (Termux) should use "light" mode for lower memory usage
     // Systems with >6GB memory can use "auto" mode for better performance
-    const recommendedRandomXMode: 'light' | 'auto' = 
+    const recommendedRandomXMode: 'light' | 'auto' =
       isTermux || totalMemoryGB < 6 ? 'light' : 'auto';
 
     // Determine huge pages usage
     // Disable for Termux, enable for systems with sufficient memory and better CPU
-    const shouldUseHugePages = !isTermux && 
-      totalMemoryGB > 4 && 
-      cpuCores >= 4 && 
+    const shouldUseHugePages =
+      !isTermux &&
+      totalMemoryGB > 4 &&
+      cpuCores >= 4 &&
       hasHugePageSupport &&
       hasRoot;
 
@@ -119,7 +120,7 @@ export class EnvironmentConfigUtil {
           stdio: 'pipe',
         },
       );
-      
+
       // If we can read huge page info, system likely supports it
       return hugePagesInfo.length > 0;
     } catch {
@@ -131,7 +132,10 @@ export class EnvironmentConfigUtil {
    * Generate optimal XMRig configuration based on environment
    * NOTE: This preserves thread configurations and performance settings from backend while only optimizing security/compatibility settings
    */
-  static generateOptimalXMRigConfig(baseConfig: any, environmentInfo: EnvironmentInfo): any {
+  static generateOptimalXMRigConfig(
+    baseConfig: any,
+    environmentInfo: EnvironmentInfo,
+  ): any {
     const optimizedConfig = { ...baseConfig };
 
     // CRITICAL: Do NOT override RandomX mode from backend - it knows best for the specific pool/algorithm
@@ -161,7 +165,7 @@ export class EnvironmentConfigUtil {
       if (optimizedConfig.http) {
         optimizedConfig.http.host = '127.0.0.1';
       }
-      
+
       // More conservative logging settings for mobile to reduce overhead
       optimizedConfig.colors = false;
       optimizedConfig['print-time'] = 120;
@@ -183,7 +187,7 @@ export class EnvironmentConfigUtil {
       `Root Access: ${environmentInfo.hasRoot ? 'Yes' : 'No'}`,
       `Huge Pages: ${environmentInfo.hasHugePageSupport ? 'Available' : 'Not Available'}`,
       `Recommended RandomX: ${environmentInfo.recommendedRandomXMode}`,
-      `Use Huge Pages: ${environmentInfo.shouldUseHugePages ? 'Yes' : 'No'}`
+      `Use Huge Pages: ${environmentInfo.shouldUseHugePages ? 'Yes' : 'No'}`,
     ].join(', ');
   }
 }

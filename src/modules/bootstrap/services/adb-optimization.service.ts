@@ -35,12 +35,19 @@ export class AdbOptimizationService {
 
       // Enhanced ADB cleanup - kill any stuck processes and clean up sockets
       try {
-        await execCommand('pkill -f adb 2>/dev/null || true', { stdio: 'ignore' });
-        await execCommand('adb kill-server 2>/dev/null || true', { stdio: 'ignore' });
-        await execCommand('rm -f /tmp/adb.*.log 2>/dev/null || true', { stdio: 'ignore' });
+        await execCommand('pkill -f adb 2>/dev/null || true', {
+          stdio: 'ignore',
+        });
+        await execCommand('adb kill-server 2>/dev/null || true', {
+          stdio: 'ignore',
+        });
+        await execCommand('rm -f /tmp/adb.*.log 2>/dev/null || true', {
+          stdio: 'ignore',
+        });
         this.loggingService.log('ADB cleanup completed', 'DEBUG', 'bootstrap');
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
         this.loggingService.log(
           `ADB cleanup had issues: ${errorMessage}`,
           'DEBUG',
@@ -65,10 +72,12 @@ export class AdbOptimizationService {
 
       // First attempt: Try ADB directly with enhanced error detection
       try {
-        const deviceOutput = (await execCommand('adb get-state', {
-          timeout: 6000,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })).trim();
+        const deviceOutput = (
+          await execCommand('adb get-state', {
+            timeout: 6000,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          })
+        ).trim();
 
         if (deviceOutput === 'device') {
           adbWorks = true;
@@ -79,9 +88,10 @@ export class AdbOptimizationService {
           );
         }
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
         lastError = errorMessage;
-        
+
         // Check for specific error patterns
         if (errorMessage.includes('libusb')) {
           this.loggingService.log(
@@ -104,12 +114,17 @@ export class AdbOptimizationService {
         }
 
         // Second attempt: More aggressive restart with better error handling
-        if (!errorMessage.includes('libusb') && !errorMessage.includes('LIBUSB_ERROR_IO')) {
+        if (
+          !errorMessage.includes('libusb') &&
+          !errorMessage.includes('LIBUSB_ERROR_IO')
+        ) {
           try {
             // More thorough cleanup
-            await execCommand('pkill -9 -f adb 2>/dev/null || true', { stdio: 'ignore' });
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            
+            await execCommand('pkill -9 -f adb 2>/dev/null || true', {
+              stdio: 'ignore',
+            });
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+
             this.loggingService.log(
               'Attempting ADB server restart with clean slate...',
               'DEBUG',
@@ -117,9 +132,11 @@ export class AdbOptimizationService {
             );
 
             // Try a simpler test command
-            const result = (await execCommand('adb shell echo "test"', {
-              timeout: 10000,
-            })).trim();
+            const result = (
+              await execCommand('adb shell echo "test"', {
+                timeout: 10000,
+              })
+            ).trim();
 
             if (result.includes('test')) {
               adbWorks = true;
@@ -130,7 +147,10 @@ export class AdbOptimizationService {
               );
             }
           } catch (restartError) {
-            const restartErrorMessage = restartError instanceof Error ? restartError.message : String(restartError);
+            const restartErrorMessage =
+              restartError instanceof Error
+                ? restartError.message
+                : String(restartError);
             this.loggingService.log(
               `ADB aggressive restart failed: ${restartErrorMessage}`,
               'DEBUG',
@@ -143,9 +163,15 @@ export class AdbOptimizationService {
                 timeout: 5000,
               });
 
-              const deviceLines = devices.split('\n')
-                .filter(line => line.trim() && !line.includes('List of devices'))
-                .filter(line => line.includes('device') || line.includes('unauthorized'));
+              const deviceLines = devices
+                .split('\n')
+                .filter(
+                  (line) => line.trim() && !line.includes('List of devices'),
+                )
+                .filter(
+                  (line) =>
+                    line.includes('device') || line.includes('unauthorized'),
+                );
 
               if (deviceLines.length > 0) {
                 adbWorks = true;
@@ -156,7 +182,10 @@ export class AdbOptimizationService {
                 );
               }
             } catch (devicesError) {
-              const devicesErrorMessage = devicesError instanceof Error ? devicesError.message : String(devicesError);
+              const devicesErrorMessage =
+                devicesError instanceof Error
+                  ? devicesError.message
+                  : String(devicesError);
               this.loggingService.log(
                 `ADB devices check failed: ${devicesErrorMessage}`,
                 'DEBUG',
@@ -169,7 +198,10 @@ export class AdbOptimizationService {
 
       if (!adbWorks) {
         // Provide more specific feedback based on the type of failure
-        if (lastError.includes('libusb') || lastError.includes('LIBUSB_ERROR_IO')) {
+        if (
+          lastError.includes('libusb') ||
+          lastError.includes('LIBUSB_ERROR_IO')
+        ) {
           this.loggingService.log(
             'ADB hardware access unavailable on this device (libusb initialization failed). This is common on some Android devices and can be safely ignored.',
             'INFO',
@@ -199,14 +231,38 @@ export class AdbOptimizationService {
       );
 
       const adbCommands = [
-        { cmd: 'adb shell dumpsys battery set level 100', desc: 'Battery level optimization' },
-        { cmd: 'adb shell svc power stayon true', desc: 'Keep screen/CPU active' },
-        { cmd: 'adb shell dumpsys deviceidle whitelist +com.termux.boot', desc: 'Termux boot whitelist' },
-        { cmd: 'adb shell dumpsys deviceidle whitelist +com.termux', desc: 'Termux app whitelist' },
-        { cmd: 'adb shell dumpsys deviceidle whitelist +com.termux.api', desc: 'Termux API whitelist' },
-        { cmd: 'adb shell settings put global system_capabilities 100', desc: 'System capabilities optimization' },
-        { cmd: 'adb shell settings put global sem_enhanced_cpu_responsiveness 1', desc: 'Enhanced CPU responsiveness' },
-        { cmd: 'adb shell settings put global wifi_sleep_policy 2', desc: 'WiFi sleep optimization' },
+        {
+          cmd: 'adb shell dumpsys battery set level 100',
+          desc: 'Battery level optimization',
+        },
+        {
+          cmd: 'adb shell svc power stayon true',
+          desc: 'Keep screen/CPU active',
+        },
+        {
+          cmd: 'adb shell dumpsys deviceidle whitelist +com.termux.boot',
+          desc: 'Termux boot whitelist',
+        },
+        {
+          cmd: 'adb shell dumpsys deviceidle whitelist +com.termux',
+          desc: 'Termux app whitelist',
+        },
+        {
+          cmd: 'adb shell dumpsys deviceidle whitelist +com.termux.api',
+          desc: 'Termux API whitelist',
+        },
+        {
+          cmd: 'adb shell settings put global system_capabilities 100',
+          desc: 'System capabilities optimization',
+        },
+        {
+          cmd: 'adb shell settings put global sem_enhanced_cpu_responsiveness 1',
+          desc: 'Enhanced CPU responsiveness',
+        },
+        {
+          cmd: 'adb shell settings put global wifi_sleep_policy 2',
+          desc: 'WiFi sleep optimization',
+        },
       ];
 
       let successCount = 0;
@@ -214,14 +270,21 @@ export class AdbOptimizationService {
 
       for (const { cmd, desc } of adbCommands) {
         try {
-          await execCommand(cmd, { timeout: 4000, stdio: ['ignore', 'ignore', 'pipe'] });
+          await execCommand(cmd, {
+            timeout: 4000,
+            stdio: ['ignore', 'ignore', 'pipe'],
+          });
           successCount++;
           this.loggingService.log(`✓ ${desc}`, 'DEBUG', 'bootstrap');
         } catch (cmdError) {
-          const cmdErrorMessage = cmdError instanceof Error ? cmdError.message : String(cmdError);
-          
+          const cmdErrorMessage =
+            cmdError instanceof Error ? cmdError.message : String(cmdError);
+
           // Count critical failures (permission/system issues vs minor ones)
-          if (cmdErrorMessage.includes('permission') || cmdErrorMessage.includes('denied')) {
+          if (
+            cmdErrorMessage.includes('permission') ||
+            cmdErrorMessage.includes('denied')
+          ) {
             criticalFailures++;
             this.loggingService.log(
               `✗ ${desc}: Permission denied (requires root/system access)`,
@@ -251,9 +314,9 @@ export class AdbOptimizationService {
           'bootstrap',
         );
       }
-
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       this.loggingService.log(
         `ADB optimization process failed: ${errorMessage}`,
         'WARN',
@@ -266,34 +329,44 @@ export class AdbOptimizationService {
   /**
    * Perform ADB diagnostics to detect common failure scenarios
    */
-  private async performAdbDiagnostics(): Promise<{ canProceed: boolean; reason: string }> {
+  private async performAdbDiagnostics(): Promise<{
+    canProceed: boolean;
+    reason: string;
+  }> {
     try {
       // Test 1: Check if we can run adb version (basic functionality)
       try {
-        const versionOutput = await execCommand('adb version', { 
+        const versionOutput = await execCommand('adb version', {
           timeout: 3000,
-          stdio: ['ignore', 'pipe', 'pipe']
+          stdio: ['ignore', 'pipe', 'pipe'],
         });
-        
+
         if (!versionOutput.includes('Android Debug Bridge')) {
           return { canProceed: false, reason: 'ADB version check failed' };
         }
       } catch (versionError) {
-        return { canProceed: false, reason: 'ADB binary is corrupted or incompatible' };
+        return {
+          canProceed: false,
+          reason: 'ADB binary is corrupted or incompatible',
+        };
       }
 
       // Test 2: Quick daemon start test to detect immediate failures
       try {
-        await execCommand('timeout 3 adb start-server 2>&1', { 
-          stdio: ['ignore', 'pipe', 'pipe']
+        await execCommand('timeout 3 adb start-server 2>&1', {
+          stdio: ['ignore', 'pipe', 'pipe'],
         });
       } catch (startError) {
-        const errorMsg = startError instanceof Error ? startError.message : String(startError);
-        
+        const errorMsg =
+          startError instanceof Error ? startError.message : String(startError);
+
         if (errorMsg.includes('libusb') || errorMsg.includes('LIBUSB_ERROR')) {
-          return { canProceed: false, reason: 'Hardware access (libusb) unavailable on this device' };
+          return {
+            canProceed: false,
+            reason: 'Hardware access (libusb) unavailable on this device',
+          };
         }
-        
+
         if (errorMsg.includes('Address already in use')) {
           return { canProceed: false, reason: 'ADB daemon conflicts detected' };
         }

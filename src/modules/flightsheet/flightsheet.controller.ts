@@ -10,7 +10,9 @@ export class FlightsheetController {
   @Post('update')
   async updateFlightsheet() {
     const success = await this.flightsheetService.updateFlightsheet();
-    return success ? { message: 'Flightsheet updated successfully.' } : { error: 'Flightsheet update failed.' };
+    return success
+      ? { message: 'Flightsheet updated successfully.' }
+      : { error: 'Flightsheet update failed.' };
   }
 
   /** ✅ Get flightsheet for specific miner */
@@ -29,7 +31,8 @@ export class FlightsheetController {
   /** ✅ Refresh environment detection */
   @Post('environment/refresh')
   async refreshEnvironmentInfo() {
-    const environmentInfo = await this.flightsheetService.refreshEnvironmentInfo();
+    const environmentInfo =
+      await this.flightsheetService.refreshEnvironmentInfo();
     return {
       message: 'Environment information refreshed successfully.',
       environmentInfo,

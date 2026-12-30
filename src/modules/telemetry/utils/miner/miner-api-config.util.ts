@@ -31,7 +31,7 @@ export class MinerApiConfigUtil {
   private static cachedEndpoints: Map<string, MinerApiEndpoint> = new Map();
   private static readonly DEFAULT_ENDPOINTS = {
     ccminer: { host: '127.0.0.1', port: 4068, protocol: 'tcp' as const },
-    xmrig: { host: '127.0.0.1', port: 4068, protocol: 'http' as const }
+    xmrig: { host: '127.0.0.1', port: 4068, protocol: 'http' as const },
   };
 
   /**
@@ -44,9 +44,11 @@ export class MinerApiConfigUtil {
   /**
    * Get the correct API endpoint for a specific miner
    */
-  static async getMinerApiEndpoint(minerType: 'ccminer' | 'xmrig'): Promise<MinerApiEndpoint> {
+  static async getMinerApiEndpoint(
+    minerType: 'ccminer' | 'xmrig',
+  ): Promise<MinerApiEndpoint> {
     const cacheKey = minerType;
-    
+
     // Return cached endpoint if available
     if (this.cachedEndpoints.has(cacheKey)) {
       return this.cachedEndpoints.get(cacheKey)!;
@@ -54,21 +56,23 @@ export class MinerApiConfigUtil {
 
     // Try to discover the correct endpoint
     const endpoint = await this.discoverMinerEndpoint(minerType);
-    
+
     // Cache the discovered endpoint
     this.cachedEndpoints.set(cacheKey, endpoint);
-    
+
     return endpoint;
   }
 
   /**
    * Discover miner API endpoint by testing multiple possibilities
    */
-  private static async discoverMinerEndpoint(minerType: 'ccminer' | 'xmrig'): Promise<MinerApiEndpoint> {
+  private static async discoverMinerEndpoint(
+    minerType: 'ccminer' | 'xmrig',
+  ): Promise<MinerApiEndpoint> {
     const possibleHosts = [
-      '127.0.0.1',    // Localhost first (most common - miner runs locally)
-      'localhost',    // Alternative localhost format
-      '0.0.0.0',      // Wildcard binding (some configurations use this)
+      '127.0.0.1', // Localhost first (most common - miner runs locally)
+      'localhost', // Alternative localhost format
+      '0.0.0.0', // Wildcard binding (some configurations use this)
     ];
 
     const possiblePorts = [4068, 8080, 3333]; // Common miner API ports
@@ -92,20 +96,28 @@ export class MinerApiConfigUtil {
   /**
    * Test if an endpoint is responsive
    */
-  private static async testEndpoint(host: string, port: number, minerType: 'ccminer' | 'xmrig'): Promise<boolean> {
+  private static async testEndpoint(
+    host: string,
+    port: number,
+    minerType: 'ccminer' | 'xmrig',
+  ): Promise<boolean> {
     try {
       if (minerType === 'xmrig') {
         // Test XMRig HTTP API - simplified test without auth
         const response = await execCommand(
           `curl -s --connect-timeout 2 --max-time 3 http://${host}:${port}/1/summary`,
-          { timeout: 5000 }
+          { timeout: 5000 },
         );
-        return response.includes('connection') || response.includes('hashrate') || response.includes('version');
+        return (
+          response.includes('connection') ||
+          response.includes('hashrate') ||
+          response.includes('version')
+        );
       } else {
         // Test CCMiner TCP API
         const response = await execCommand(
           `echo 'summary' | timeout 3 nc -w 2 ${host} ${port}`,
-          { timeout: 5000 }
+          { timeout: 5000 },
         );
         return response.includes('VER=') || response.includes('ALGO=');
       }
@@ -121,7 +133,7 @@ export class MinerApiConfigUtil {
     if (endpoint) {
       return endpoint;
     }
-    
+
     const config = await this.getMinerApiEndpoint('xmrig');
     return `http://${config.host}:${config.port}`;
   }
@@ -137,15 +149,26 @@ export class MinerApiConfigUtil {
   /**
    * Test connectivity to discovered endpoints
    */
-  static async testConnectivity(): Promise<{ccminer: boolean, xmrig: boolean}> {
+  static async testConnectivity(): Promise<{
+    ccminer: boolean;
+    xmrig: boolean;
+  }> {
     const [ccminerEndpoint, xmrigEndpoint] = await Promise.all([
       this.getMinerApiEndpoint('ccminer'),
-      this.getMinerApiEndpoint('xmrig')
+      this.getMinerApiEndpoint('xmrig'),
     ]);
 
     return {
-      ccminer: await this.testEndpoint(ccminerEndpoint.host, ccminerEndpoint.port, 'ccminer'),
-      xmrig: await this.testEndpoint(xmrigEndpoint.host, xmrigEndpoint.port, 'xmrig')
+      ccminer: await this.testEndpoint(
+        ccminerEndpoint.host,
+        ccminerEndpoint.port,
+        'ccminer',
+      ),
+      xmrig: await this.testEndpoint(
+        xmrigEndpoint.host,
+        xmrigEndpoint.port,
+        'xmrig',
+      ),
     };
   }
 }
