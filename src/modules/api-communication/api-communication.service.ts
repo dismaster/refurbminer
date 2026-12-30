@@ -6,6 +6,14 @@ import { getApiUrl } from '../../shared/utils/api-url.util';
 import { errMessage } from '../../shared/utils/error-message.util';
 import { getRigToken as resolveRigToken } from '../../shared/utils/rig-token.util';
 import { LoggingService } from '../logging/logging.service';
+import {
+  RegisterMinerResponse,
+  MinerConfigResponse,
+  TelemetryUpdateResponse,
+  FlightsheetResponse,
+  MinerErrorLogResponse,
+  ActionStatusResponse,
+} from './interfaces/api-response.interface';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -103,7 +111,10 @@ export class ApiCommunicationService {
   }
 
   /** 📝 Registers the miner if not already registered */
-  async registerMiner(metadata: any, minerIp: string): Promise<any> {
+  async registerMiner(
+    metadata: Record<string, unknown>,
+    minerIp: string,
+  ): Promise<RegisterMinerResponse> {
     try {
       this.loggingService.log(
         `Registering miner with IP: ${minerIp}`,
@@ -120,9 +131,9 @@ export class ApiCommunicationService {
       // Add timeout protection to prevent hanging
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.post(
+              this.httpService.post<RegisterMinerResponse>(
                 url,
                 {
                   rigToken: this.rigToken,
@@ -136,7 +147,7 @@ export class ApiCommunicationService {
             ),
             30000,
             'Registration timeout after 30 seconds',
-          )) as any,
+          ),
         'Registration',
         2,
       );
@@ -178,20 +189,23 @@ export class ApiCommunicationService {
   }
 
   /** 📝 Fetch miner configuration (flight sheet, schedules, etc.) */
-  async getMinerConfig(): Promise<any> {
+  async getMinerConfig(): Promise<MinerConfigResponse> {
     try {
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.get(`${this.apiUrl}/api/miners/config`, {
-                timeout: 15000,
-                headers: { 'rig-token': this.rigToken },
-              }),
+              this.httpService.get<MinerConfigResponse>(
+                `${this.apiUrl}/api/miners/config`,
+                {
+                  timeout: 15000,
+                  headers: { 'rig-token': this.rigToken },
+                },
+              ),
             ),
             15000,
             'Config fetch timeout after 15 seconds',
-          )) as any,
+          ),
         'Config fetch',
       );
 
@@ -218,7 +232,10 @@ export class ApiCommunicationService {
   }
 
   /** 📝 Update telemetry data */
-  async updateTelemetry(minerId: string, telemetry: any): Promise<any> {
+  async updateTelemetry(
+    minerId: string,
+    telemetry: unknown,
+  ): Promise<TelemetryUpdateResponse> {
     try {
       // Log the request URL for debugging
       const url = `${this.apiUrl}/api/miners/update`;
@@ -231,9 +248,9 @@ export class ApiCommunicationService {
       // Add timeout protection to prevent hanging
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.put(
+              this.httpService.put<TelemetryUpdateResponse>(
                 url,
                 {
                   rigToken: this.rigToken,
@@ -247,7 +264,7 @@ export class ApiCommunicationService {
             ),
             15000,
             'Telemetry update timeout after 15 seconds',
-          )) as any,
+          ),
         'Telemetry update',
       );
 
@@ -278,7 +295,7 @@ export class ApiCommunicationService {
     }
   }
   /** 📝 Fetch flightsheet (mining configuration) */
-  async getFlightsheet(minerId?: string): Promise<any> {
+  async getFlightsheet(minerId?: string): Promise<FlightsheetResponse> {
     try {
       let url = `${this.apiUrl}/api/miners/flightsheet`;
       if (minerId) {
@@ -287,15 +304,15 @@ export class ApiCommunicationService {
 
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.get(url, {
+              this.httpService.get<FlightsheetResponse>(url, {
                 headers: { 'rig-token': this.rigToken },
               }),
             ),
             15000,
             'Flightsheet fetch timeout after 15 seconds',
-          )) as any,
+          ),
         'Flightsheet fetch',
       );
 
@@ -326,23 +343,26 @@ export class ApiCommunicationService {
     minerId: string,
     message: string,
     stack: string,
-    additionalInfo?: any,
-  ): Promise<any> {
+    additionalInfo?: Record<string, unknown>,
+  ): Promise<MinerErrorLogResponse> {
     try {
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.post(`${this.apiUrl}/api/miners/error`, {
-                minerId,
-                message,
-                stack,
-                additionalInfo,
-              }),
+              this.httpService.post<MinerErrorLogResponse>(
+                `${this.apiUrl}/api/miners/error`,
+                {
+                  minerId,
+                  message,
+                  stack,
+                  additionalInfo,
+                },
+              ),
             ),
             10000,
             'Error logging timeout after 10 seconds',
-          )) as any,
+          ),
         'Error logging',
         1,
       );
@@ -370,7 +390,7 @@ export class ApiCommunicationService {
   }
 
   /** 📝 Fetch pending miner actions */
-  async getPendingMinerActions(minerId: string): Promise<any> {
+  async getPendingMinerActions(minerId: string): Promise<unknown[]> {
     try {
       const rigToken = this.getRigToken();
       if (!rigToken) {
@@ -392,9 +412,9 @@ export class ApiCommunicationService {
       // Add timeout protection to prevent hanging
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.get(url, {
+              this.httpService.get<unknown[]>(url, {
                 headers: {
                   'rig-token': rigToken,
                 },
@@ -403,7 +423,7 @@ export class ApiCommunicationService {
             ),
             10000,
             'API request timeout after 10 seconds',
-          )) as any,
+          ),
         'Actions fetch',
         1,
       );
@@ -436,7 +456,7 @@ export class ApiCommunicationService {
     actionId: string,
     status: string,
     error?: string,
-  ): Promise<any> {
+  ): Promise<ActionStatusResponse | null> {
     try {
       const rigToken = this.getRigToken();
       if (!rigToken) {
@@ -457,9 +477,9 @@ export class ApiCommunicationService {
 
       const response = await this.withRetry(
         async () =>
-          (await withTimeout(
+          await withTimeout(
             firstValueFrom(
-              this.httpService.put(
+              this.httpService.put<ActionStatusResponse>(
                 url,
                 { status, error },
                 {
@@ -471,7 +491,7 @@ export class ApiCommunicationService {
             ),
             10000,
             'Action status update timeout after 10 seconds',
-          )) as any,
+          ),
         'Action status update',
         1,
       );

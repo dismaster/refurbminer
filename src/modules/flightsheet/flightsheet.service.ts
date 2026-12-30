@@ -10,6 +10,8 @@ import {
   EnvironmentInfo,
 } from './utils/environment-config.util';
 import { MemoryInfoUtil } from '../telemetry/utils/hardware/memory-info.util';
+import { errMessage } from '../../shared/utils/error-message.util';
+import { Flightsheet } from './interfaces/flightsheet.interface';
 
 @Injectable()
 export class FlightsheetService {
@@ -57,7 +59,9 @@ export class FlightsheetService {
         return false;
       }
 
-      const flightsheet = await this.apiService.getFlightsheet(minerId);
+      const flightsheet = (await this.apiService.getFlightsheet(
+        minerId,
+      )) as Flightsheet;
 
       if (!flightsheet) {
         this.loggingService.log(
@@ -144,9 +148,9 @@ export class FlightsheetService {
         );
         return false; // No restart needed
       }
-    } catch (error: any) {
+    } catch (error) {
       this.loggingService.log(
-        `❌ Failed to update flightsheet: ${error.message}`,
+        `❌ Failed to update flightsheet: ${errMessage(error)}`,
         'ERROR',
         'flightsheet',
       );
@@ -158,7 +162,9 @@ export class FlightsheetService {
    * Apply minimal local optimizations (only for security/compatibility)
    * Unlike the full optimization, this only changes non-mining-critical settings
    */
-  private applyMinimalLocalOptimizations(flightsheet: any): any {
+  private applyMinimalLocalOptimizations(
+    flightsheet: Flightsheet,
+  ): Flightsheet {
     const optimizedConfig = { ...flightsheet };
 
     // Log thread configuration from backend
@@ -205,7 +211,7 @@ export class FlightsheetService {
   }
 
   private validateFlightsheet(
-    flightsheet: any,
+    flightsheet: Flightsheet,
     minerSoftware: string,
   ): boolean {
     if (
@@ -333,7 +339,7 @@ export class FlightsheetService {
    */
   private async hasSignificantChanges(
     filePath: string,
-    newFlightsheet: any,
+    newFlightsheet: Flightsheet,
   ): Promise<boolean> {
     try {
       await fs.promises.access(filePath);
@@ -448,9 +454,9 @@ export class FlightsheetService {
         'flightsheet',
       );
       return false;
-    } catch (error: any) {
+    } catch (error) {
       this.loggingService.log(
-        `⚠️ Error checking config changes: ${error.message}`,
+        `⚠️ Error checking config changes: ${errMessage(error)}`,
         'WARN',
         'flightsheet',
       );
@@ -461,23 +467,26 @@ export class FlightsheetService {
   /**
    * Get nested value from object using dot notation
    */
-  private getNestedValue(obj: any, path: string): any {
-    return path.split('.').reduce((current, key) => {
-      return current && current[key] !== undefined ? current[key] : undefined;
+  private getNestedValue(obj: unknown, path: string): unknown {
+    return path.split('.').reduce<unknown>((current, key) => {
+      if (current && typeof current === 'object' && key in current) {
+        return (current as Record<string, unknown>)[key];
+      }
+      return undefined;
     }, obj);
   }
 
-  private normalizePools(pools: any): Array<Record<string, any>> {
+  private normalizePools(pools: unknown): Array<Record<string, unknown>> {
     if (!Array.isArray(pools)) {
       return [];
     }
 
-    const normalized = pools.map((pool) => {
+    const normalized = pools.map((pool: unknown) => {
       if (!pool || typeof pool !== 'object') {
         return {};
       }
 
-      const { name: _poolName, ...rest } = pool as Record<string, any>;
+      const { name: _poolName, ...rest } = pool as Record<string, unknown>;
       return rest;
     });
 
@@ -491,7 +500,9 @@ export class FlightsheetService {
   /**
    * Apply environment-specific optimizations for XMRig configuration
    */
-  private async applyXMRigOptimizations(flightsheet: any): Promise<any> {
+  private async applyXMRigOptimizations(
+    flightsheet: Flightsheet,
+  ): Promise<Flightsheet> {
     try {
       // Get or cache environment information
       if (!this.environmentInfo) {
@@ -523,7 +534,7 @@ export class FlightsheetService {
       }
       if (flightsheet['print-time'] !== optimizedConfig['print-time']) {
         changes.push(
-          `Print-time: ${flightsheet['print-time']} → ${optimizedConfig['print-time']}`,
+          `Print-time: ${String(flightsheet['print-time'])} → ${optimizedConfig['print-time']}`,
         );
       }
       if (
@@ -531,7 +542,7 @@ export class FlightsheetService {
         optimizedConfig['health-print-time']
       ) {
         changes.push(
-          `Health-print-time: ${flightsheet['health-print-time']} → ${optimizedConfig['health-print-time']}`,
+          `Health-print-time: ${String(flightsheet['health-print-time'])} → ${optimizedConfig['health-print-time']}`,
         );
       }
 
@@ -550,9 +561,9 @@ export class FlightsheetService {
       }
 
       return optimizedConfig;
-    } catch (error: any) {
+    } catch (error) {
       this.loggingService.log(
-        `⚠️ Failed to apply XMRig optimizations: ${error.message}`,
+        `⚠️ Failed to apply XMRig optimizations: ${errMessage(error)}`,
         'WARN',
         'flightsheet',
       );
@@ -578,7 +589,7 @@ export class FlightsheetService {
     return this.environmentInfo;
   }
 
-  async getFlightsheet(miner: string): Promise<any> {
+  async getFlightsheet(miner: string): Promise<Flightsheet | null> {
     try {
       const minerConfigPath = path.join(
         this.flightsheetDir,
@@ -601,9 +612,9 @@ export class FlightsheetService {
         await fs.promises.readFile(minerConfigPath, 'utf8'),
       );
       return flightsheet;
-    } catch (error: any) {
+    } catch (error) {
       this.loggingService.log(
-        `❌ Failed to retrieve flightsheet: ${error.message}`,
+        `❌ Failed to retrieve flightsheet: ${errMessage(error)}`,
         'ERROR',
         'flightsheet',
       );
