@@ -10,9 +10,19 @@ import { ConfigService } from '../config/config.service';
 import { ApiCommunicationService } from '../api-communication/api-communication.service';
 import { MinerSoftwareService } from '../miner-software/miner-software.service';
 import { NetworkMonitoringService } from '../device-monitoring/network-monitoring/network-monitoring.service';
-import { exec, spawn, ChildProcess } from 'child_process';
+import { spawn, ChildProcess } from 'child_process';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
+import { MinerErrorTrackerService } from './services/miner-error-tracker.service';
+import { MinerOutputAnalyzerService } from './services/miner-output-analyzer.service';
+import {
+  MinerScreenService,
+  MINER_SCREEN_SESSION,
+} from './services/miner-screen.service';
+import {
+  timeToMinutes,
+  isWithinRestartWindow,
+} from '../../shared/utils/time-range.util';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -21,7 +31,6 @@ export class MinerManagerService
   implements OnModuleInit, OnApplicationShutdown
 {
   private static isInitialized = false;
-  private minerScreen = 'miner-session';
   private minerProcess?: ChildProcess;
 
   // Consolidated monitoring
@@ -41,9 +50,6 @@ export class MinerManagerService
   private cleanupInFlight = false;
 
   private isShuttingDown = false;
-
-  private screenAvailabilityCache?: { value: boolean; timestamp: number };
-  private readonly SCREEN_AVAILABILITY_TTL = 60000; // 60 seconds
 
   private minerRunningCache?: { value: boolean; timestamp: number };
   private readonly MINER_RUNNING_TTL = 15000; // 15 seconds
@@ -96,15 +102,6 @@ export class MinerManagerService
   private startupGraceUntil?: number;
   private readonly STARTUP_GRACE_PERIOD = 2 * 60 * 1000; // 2 minutes
 
-  // Smart error tracking to prevent spam to API backend
-  private errorTracker = new Map<
-    string,
-    { count: number; firstSeen: Date; lastSeen: Date; lastReported?: Date }
-  >();
-  private readonly ERROR_REPORT_THRESHOLD = 3; // Report after 3 consecutive occurrences
-  private readonly ERROR_REPORT_COOLDOWN = 5 * 60 * 1000; // 5 minutes between reports of same error
-  private readonly ERROR_TRACKER_CLEANUP_INTERVAL = 30 * 60 * 1000; // Clean old errors after 30 minutes
-
   // Prevent duplicate flightsheet fetches during startup
   private isInitialStartup = true;
 
@@ -115,7 +112,15 @@ export class MinerManagerService
     private readonly apiService: ApiCommunicationService,
     private readonly minerSoftwareService: MinerSoftwareService,
     private readonly networkMonitoringService: NetworkMonitoringService,
-  ) {}
+    private readonly errorTracker: MinerErrorTrackerService,
+    private readonly screenService: MinerScreenService,
+    private readonly analyzer: MinerOutputAnalyzerService,
+  ) {
+    // Wire the API-report callback (needs lifecycle state kept here)
+    this.errorTracker.setReporter((message) => {
+      void this.logMinerError(message);
+    });
+  }
 
   onModuleInit() {
     if (MinerManagerService.isInitialized) {
@@ -793,7 +798,7 @@ export class MinerManagerService
       }
 
       // Detect which miner is running for appropriate health checks
-      const minerSoftware = await this.getMinerFromFlightsheet();
+      const minerSoftware = await this.configService.getMinerSoftware();
       this.loggingService.log(
         `🔍 Performing health check for ${minerSoftware || 'unknown'} miner`,
         'DEBUG',
@@ -814,7 +819,7 @@ export class MinerManagerService
         const tempOutput1 = `storage/temp-output1-${Date.now()}.txt`;
         try {
           await this.execCommand(
-            `screen -S ${this.minerScreen} -X hardcopy ${tempOutput1}`,
+            `screen -S ${MINER_SCREEN_SESSION} -X hardcopy ${tempOutput1}`,
             5000,
           );
 
@@ -836,7 +841,7 @@ export class MinerManagerService
           try {
             const tempOutput2 = `storage/temp-output2-${Date.now()}.txt`;
             await this.execCommand(
-              `screen -S ${this.minerScreen} -X hardcopy ${tempOutput2}`,
+              `screen -S ${MINER_SCREEN_SESSION} -X hardcopy ${tempOutput2}`,
               3000,
             );
 
@@ -885,7 +890,7 @@ export class MinerManagerService
 
           // Create hardcopy of screen session with timeout
           await this.execCommand(
-            `screen -S ${this.minerScreen} -X hardcopy ${hardcopyFile}`,
+            `screen -S ${MINER_SCREEN_SESSION} -X hardcopy ${hardcopyFile}`,
             10000,
           );
 
@@ -928,7 +933,7 @@ export class MinerManagerService
           // Alternative: Try to capture output to a temporary file with explicit timeout command
           const altHardcopyFile = `storage/miner-alt-${Date.now()}.txt`;
           await this.execCommand(
-            `timeout 5 screen -S ${this.minerScreen} -X hardcopy ${altHardcopyFile} 2>/dev/null`,
+            `timeout 5 screen -S ${MINER_SCREEN_SESSION} -X hardcopy ${altHardcopyFile} 2>/dev/null`,
             10000,
           );
 
@@ -963,7 +968,10 @@ export class MinerManagerService
 
         // Check if the screen session is responsive by sending a simple command
         try {
-          await this.execCommand(`screen -S ${this.minerScreen} -X info`, 5000);
+          await this.execCommand(
+            `screen -S ${MINER_SCREEN_SESSION} -X info`,
+            5000,
+          );
           // If we get here, the session exists but we can't read output
           // This is not necessarily an error, so return false (no errors detected)
           return false;
@@ -980,7 +988,7 @@ export class MinerManagerService
 
       // If we have output, analyze it for errors
       if (output) {
-        return await this.analyzeOutput(output, minerSoftware);
+        return await this.analyzer.analyzeOutput(output, minerSoftware);
       }
 
       return false;
@@ -1004,362 +1012,6 @@ export class MinerManagerService
     } catch {
       // Ignore cleanup errors
     }
-  }
-
-  /**
-   * Analyze miner output for errors and issues
-   */
-  private async analyzeOutput(
-    output: string,
-    minerSoftware?: string,
-  ): Promise<boolean> {
-    try {
-      // Detect miner software if not provided
-      if (!minerSoftware) {
-        minerSoftware =
-          this.detectMinerFromOutput(output) ||
-          (await this.getMinerFromFlightsheet());
-      }
-
-      this.loggingService.log(
-        `🔍 Analyzing output for ${minerSoftware || 'unknown'} miner`,
-        'DEBUG',
-        'miner-manager',
-      );
-
-      // Check current network status
-      const isNetworkDown = this.networkMonitoringService.isNetworkDown();
-
-      // Get both network and critical error patterns
-      const networkErrorPatterns = this.getNetworkErrorPatterns();
-      const criticalErrorPatterns =
-        this.getCriticalErrorPatterns(minerSoftware);
-
-      let hasCriticalErrors = false;
-      let hasNetworkErrors = false;
-      const lines = output.split('\n').slice(-50); // Check last 50 lines
-
-      for (const line of lines) {
-        // First check if it's a network error
-        let isNetworkError = false;
-        for (const pattern of networkErrorPatterns) {
-          if (pattern.test(line)) {
-            isNetworkError = true;
-            hasNetworkErrors = true;
-            const errorKey = line.trim();
-
-            if (isNetworkDown) {
-              // Network is down - this is expected, don't treat as an error
-              this.loggingService.log(
-                `ℹ️ Network error detected but network is down (expected): ${errorKey}`,
-                'DEBUG',
-                'miner-manager',
-              );
-            } else {
-              // Network should be up but miner reports connection issues
-              this.loggingService.log(
-                `🔍 Detected ${minerSoftware} network error: ${errorKey}`,
-                'WARN',
-                'miner-manager',
-              );
-              this.trackAndReportError(
-                errorKey,
-                `${minerSoftware} network error: ${errorKey}`,
-              );
-            }
-            break;
-          }
-        }
-
-        // If not a network error, check if it's a critical error
-        if (!isNetworkError) {
-          for (const pattern of criticalErrorPatterns) {
-            if (pattern.test(line)) {
-              const errorKey = line.trim();
-              this.loggingService.log(
-                `🔍 Detected ${minerSoftware} critical error: ${errorKey}`,
-                'WARN',
-                'miner-manager',
-              );
-              this.trackAndReportError(
-                errorKey,
-                `${minerSoftware} critical error: ${errorKey}`,
-              );
-              hasCriticalErrors = true;
-              break;
-            }
-          }
-        }
-
-        if (hasCriticalErrors) break;
-      }
-
-      // Only consider it an error requiring restart if:
-      // 1. There are critical errors (always restart), OR
-      // 2. There are network errors AND network is NOT down (unexpected connection issue)
-      const hasErrors =
-        hasCriticalErrors || (hasNetworkErrors && !isNetworkDown);
-
-      // Check for recent activity using miner-specific patterns
-      const now = new Date();
-      const recentActivity = this.checkForRecentMinerActivity(
-        lines,
-        now,
-        minerSoftware,
-      );
-
-      if (!recentActivity) {
-        this.loggingService.log(
-          `⚠️ No recent ${minerSoftware} activity detected (possible connection issue or pool difficulty adjustment)`,
-          'DEBUG',
-          'miner-manager',
-        );
-        // Don't treat lack of activity as an error unless combined with other issues
-        // This is especially important for XMRig which may have longer intervals between activities
-        // hasErrors = true; // Commented out to be less aggressive
-      }
-
-      if (hasErrors) {
-        this.loggingService.log(
-          `✅ Output analysis completed for ${minerSoftware} miner (critical: ${hasCriticalErrors}, network: ${hasNetworkErrors && !isNetworkDown})`,
-          'DEBUG',
-          'miner-manager',
-        );
-      } else if (hasNetworkErrors && isNetworkDown) {
-        this.loggingService.log(
-          `✅ Output analysis completed for ${minerSoftware} miner (network errors ignored - network is down)`,
-          'DEBUG',
-          'miner-manager',
-        );
-      } else {
-        this.loggingService.log(
-          `✅ Output analysis completed for ${minerSoftware} miner (errors: false)`,
-          'DEBUG',
-          'miner-manager',
-        );
-      }
-
-      return hasErrors;
-    } catch (error) {
-      this.loggingService.log(
-        `❌ Error analyzing miner output: ${error instanceof Error ? error.message : String(error)}`,
-        'ERROR',
-        'miner-manager',
-      );
-      return false; // Return false to avoid triggering restarts on analysis errors
-    }
-  }
-
-  /**
-   * Detect miner software from output patterns
-   */
-  private detectMinerFromOutput(output: string): string | null {
-    // XMRig patterns
-    if (
-      output.includes('XMRig/') ||
-      output.includes('randomx') ||
-      output.includes('new job from') ||
-      output.includes('algo rx/')
-    ) {
-      return 'xmrig';
-    }
-
-    // CCMiner patterns
-    if (
-      output.includes('ccminer') ||
-      output.includes('stratum+tcp') ||
-      output.includes('accepted') ||
-      output.includes('kH/s')
-    ) {
-      return 'ccminer';
-    }
-
-    return null;
-  }
-
-  /**
-   * Get network-related error patterns that should be ignored when network is down
-   */
-  private getNetworkErrorPatterns(): RegExp[] {
-    return [
-      /stratum connection interrupted/i,
-      /connection failed/i,
-      /pool timeout/i,
-      /failed to connect/i,
-      /socket error/i,
-      /network error/i,
-      /pool rejected/i,
-      /no response from pool/i,
-      /disconnected from pool/i,
-      /pool connection error/i,
-      /tls handshake failed/i,
-      /job timeout/i,
-      /connect error/i,
-      /connection lost/i,
-      /stratum.* timeout/i,
-      /stratum.* disconnect/i,
-    ];
-  }
-
-  /**
-   * Get critical error patterns that indicate miner software problems
-   */
-  private getCriticalErrorPatterns(minerSoftware?: string): RegExp[] {
-    const criticalPatterns = [
-      /authentication failed/i,
-      /stratum authentication failed/i,
-      /login failed/i,
-      /bind failed/i,
-    ];
-
-    if (minerSoftware === 'ccminer') {
-      return [
-        ...criticalPatterns,
-        /cuda error/i,
-        /opencl error/i,
-        /gpu error/i,
-        /device error/i,
-      ];
-    } else if (minerSoftware === 'xmrig') {
-      return [
-        ...criticalPatterns,
-        /randomx init failed/i,
-        /backend error/i,
-        /donate pool.*error/i,
-        /thread.*error/i,
-        /opencl.*error/i,
-        /cuda.*error/i,
-      ];
-    }
-
-    // Default: return critical patterns
-    return [
-      ...criticalPatterns,
-      /cuda error/i,
-      /opencl error/i,
-      /randomx init failed/i,
-      /backend error/i,
-    ];
-  }
-
-  /**
-   * Check if there's recent mining activity in the output
-   */
-  private checkForRecentMinerActivity(
-    lines: string[],
-    now: Date,
-    minerSoftware?: string,
-  ): boolean {
-    // Look for recent timestamps in the output - support both ccminer and XMRig formats
-    const timestampPatterns = [
-      /\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]/, // XMRig format: [2025-07-11 21:27:13]
-      /\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\]/, // XMRig with milliseconds
-      /(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/, // ccminer format without brackets
-    ];
-
-    for (const line of lines.reverse()) {
-      // Check most recent lines first
-      let logTime: Date | null = null;
-
-      // Try different timestamp patterns
-      for (const pattern of timestampPatterns) {
-        const match = line.match(pattern);
-        if (match) {
-          try {
-            // Handle both formats - with and without milliseconds
-            const timeStr = match[1];
-            if (timeStr.includes('.')) {
-              // XMRig format with milliseconds
-              logTime = new Date(timeStr);
-            } else {
-              // Standard format without milliseconds
-              logTime = new Date(timeStr);
-            }
-            break;
-          } catch {
-            // Ignore date parsing errors and try next pattern
-          }
-        }
-      }
-
-      if (logTime) {
-        const timeDiff = now.getTime() - logTime.getTime();
-
-        // Allow up to 20 minutes of inactivity to account for pool difficulty adjustments
-        // Mining pools can adjust difficulty causing longer periods between shares
-        if (timeDiff < 20 * 60 * 1000) {
-          // Check if it's meaningful activity using miner-specific patterns
-          const activityPatterns = this.getActivityPatterns(minerSoftware);
-
-          for (const pattern of activityPatterns) {
-            if (pattern.test(line)) {
-              this.loggingService.log(
-                `✅ Recent ${minerSoftware} activity detected: ${line.trim()}`,
-                'DEBUG',
-                'miner-manager',
-              );
-              return true;
-            }
-          }
-        }
-      }
-    }
-
-    return false;
-  }
-
-  /**
-   * Get activity patterns specific to each miner
-   */
-  private getActivityPatterns(minerSoftware?: string): RegExp[] {
-    if (minerSoftware === 'ccminer') {
-      return [
-        /accepted/i,
-        /kH\/s/i,
-        /yes!/i,
-        /stratum/i,
-        /difficulty/i,
-        /target/i,
-        /share/i,
-        /submit/i,
-      ];
-    } else if (minerSoftware === 'xmrig') {
-      return [
-        /new job from/i,
-        /speed/i,
-        /H\/s/i,
-        /use pool/i,
-        /net/i,
-        /miner/i,
-        /randomx/i,
-        /cpu/i,
-        /accepted/i,
-        /job/i,
-        /diff/i,
-        /algo/i,
-      ];
-    }
-
-    // Default: return all patterns
-    return [
-      /accepted/i,
-      /kH\/s/i,
-      /H\/s/i,
-      /yes!/i,
-      /stratum/i,
-      /difficulty/i,
-      /target/i,
-      /new job from/i,
-      /speed/i,
-      /use pool/i,
-      /net/i,
-      /miner/i,
-      /randomx/i,
-      /cpu/i,
-      /job/i,
-      /diff/i,
-      /algo/i,
-    ];
   }
 
   public async shouldBeMining(): Promise<boolean> {
@@ -1469,35 +1121,6 @@ export class MinerManagerService
     return shouldMine;
   }
 
-  public async getMinerFromFlightsheet(): Promise<string | undefined> {
-    try {
-      // Get the miner software from main config
-      const minerSoftware = await this.configService.getMinerSoftware();
-      if (minerSoftware) {
-        this.loggingService.log(
-          `🔍 Using miner from config: ${minerSoftware}`,
-          'DEBUG',
-          'miner-manager',
-        );
-        return minerSoftware;
-      }
-
-      this.loggingService.log(
-        '⚠️ No minerSoftware found in config',
-        'WARN',
-        'miner-manager',
-      );
-      return undefined;
-    } catch (error) {
-      this.loggingService.log(
-        `❌ Error getting miner from config: ${error instanceof Error ? error.message : String(error)}`,
-        'ERROR',
-        'miner-manager',
-      );
-      return undefined;
-    }
-  }
-
   public isMinerRunning(): boolean {
     const cached = this.getCachedMinerRunning();
     if (cached !== undefined) {
@@ -1519,7 +1142,10 @@ export class MinerManagerService
       return '';
     }
 
-    if (command.includes('screen') && !(await this.isScreenAvailable())) {
+    if (
+      command.includes('screen') &&
+      !(await this.screenService.isScreenAvailable())
+    ) {
       this.loggingService.log(
         `⚠️ Screen not available, skipping command: ${command}`,
         'DEBUG',
@@ -1540,18 +1166,18 @@ export class MinerManagerService
         return isRunning;
       }
 
-      if (!(await this.isScreenAvailable())) {
+      if (!(await this.screenService.isScreenAvailable())) {
         this.updateMinerRunningCache(false);
         return false;
       }
 
       const screenOutput = await this.execCommand('screen -ls', 5000);
 
-      const sessionExists = screenOutput.includes(this.minerScreen);
+      const sessionExists = screenOutput.includes(MINER_SCREEN_SESSION);
 
       if (!sessionExists) {
         this.loggingService.log(
-          `📋 No screen session '${this.minerScreen}' found`,
+          `📋 No screen session '${MINER_SCREEN_SESSION}' found`,
           'DEBUG',
           'miner-manager',
         );
@@ -1561,20 +1187,20 @@ export class MinerManagerService
 
       const sessionLines = screenOutput.split('\n');
       for (const line of sessionLines) {
-        if (line.includes(this.minerScreen)) {
+        if (line.includes(MINER_SCREEN_SESSION)) {
           if (line.includes('(Dead)')) {
             this.loggingService.log(
-              `💀 Screen session '${this.minerScreen}' is dead, cleaning up`,
+              `💀 Screen session '${MINER_SCREEN_SESSION}' is dead, cleaning up`,
               'WARN',
               'miner-manager',
             );
-            await this.cleanupAllMinerSessions();
+            await this.screenService.cleanupAllMinerSessions();
             this.updateMinerRunningCache(false);
             return false;
           }
 
           this.loggingService.log(
-            `✅ Screen session '${this.minerScreen}' is running: ${line.trim()}`,
+            `✅ Screen session '${MINER_SCREEN_SESSION}' is running: ${line.trim()}`,
             'DEBUG',
             'miner-manager',
           );
@@ -1615,238 +1241,9 @@ export class MinerManagerService
     return this.minerRunningCache.value;
   }
 
-  private isScreenAvailabilityCacheValid(): boolean {
-    if (!this.screenAvailabilityCache) {
-      return false;
-    }
-
-    return (
-      Date.now() - this.screenAvailabilityCache.timestamp <
-      this.SCREEN_AVAILABILITY_TTL
-    );
-  }
-
-  private async isScreenAvailable(): Promise<boolean> {
-    if (this.isScreenAvailabilityCacheValid()) {
-      return this.screenAvailabilityCache?.value ?? false;
-    }
-
-    const available = await new Promise<boolean>((resolve) => {
-      exec('command -v screen', { timeout: 2000 }, (error, stdout) => {
-        resolve(!error && !!stdout?.trim());
-      });
-    });
-
-    this.screenAvailabilityCache = { value: available, timestamp: Date.now() };
-    return available;
-  }
-
-  private async getMinerSessionCountAsync(): Promise<number> {
-    try {
-      const output = await this.execCommand('screen -ls', 5000);
-
-      if (!output.trim()) {
-        return 0;
-      }
-
-      const lines = output.split('\n');
-      let count = 0;
-
-      const sessionPattern = new RegExp(`^\\s*\\d+\\.${this.minerScreen}`);
-      for (const line of lines) {
-        if (sessionPattern.test(line)) {
-          count++;
-        }
-      }
-
-      return count;
-    } catch {
-      return 0;
-    }
-  }
-
-  /**
-   * Poll briefly for the miner screen session to appear after launch.
-   * screen -dmS registers the session before returning, but we retry a few
-   * times to avoid a false negative from a transient race.
-   */
-  private async waitForMinerSession(
-    attempts = 3,
-    delayMs = 400,
-  ): Promise<number> {
-    for (let i = 0; i < attempts; i++) {
-      const count = await this.getMinerSessionCountAsync();
-      if (count > 0) {
-        return count;
-      }
-      if (i < attempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-    }
-    return 0;
-  }
-
-  /**
-   * Clean up all miner sessions (useful when multiple sessions exist)
-   */
-  private async cleanupAllMinerSessions(): Promise<void> {
-    try {
-      if (!(await this.isScreenAvailable())) {
-        this.loggingService.log(
-          'ℹ️ Screen not available, skipping session cleanup',
-          'DEBUG',
-          'miner-manager',
-        );
-        return;
-      }
-
-      const output = await this.execCommand(
-        `screen -ls | grep ${this.minerScreen}`,
-        5000,
-      );
-
-      if (output.trim()) {
-        // Extract session IDs from screen -ls output
-        const lines = output.split('\n');
-        const sessionIds: string[] = [];
-
-        for (const line of lines) {
-          const match = line.match(/^\s*(\d+)\.miner-session/);
-          if (match) {
-            sessionIds.push(match[1]);
-          }
-        }
-
-        if (sessionIds.length > 0) {
-          this.loggingService.log(
-            `🧹 Found ${sessionIds.length} miner sessions to clean up: ${sessionIds.join(', ')}`,
-            'INFO',
-            'miner-manager',
-          );
-
-          // Kill all miner sessions
-          for (const sessionId of sessionIds) {
-            try {
-              await this.execCommand(
-                `screen -X -S ${sessionId}.${this.minerScreen} quit`,
-                5000,
-              );
-              this.loggingService.log(
-                `✅ Cleaned up session: ${sessionId}.${this.minerScreen}`,
-                'DEBUG',
-                'miner-manager',
-              );
-            } catch (error) {
-              this.loggingService.log(
-                `⚠️ Failed to clean up session ${sessionId}.${this.minerScreen}: ${error instanceof Error ? error.message : String(error)}`,
-                'WARN',
-                'miner-manager',
-              );
-
-              // If screen command failed, try to remove the session file manually
-              await this.cleanupOrphanedSessionFile(sessionId);
-            }
-          }
-        }
-      }
-    } catch {
-      // No sessions found or other error - this is expected when no sessions exist
-      this.loggingService.log(
-        'No miner sessions found to clean up',
-        'DEBUG',
-        'miner-manager',
-      );
-    }
-  }
-
-  /**
-   * Manually remove orphaned screen session files when screen command fails
-   */
-  private async cleanupOrphanedSessionFile(sessionId: string): Promise<void> {
-    try {
-      // Screen session files are typically stored in /tmp/uscreens/S-username/ or /var/run/screen/S-username/
-      // We'll try common locations
-      const username = process.env.USER || process.env.USERNAME || 'root';
-      const sessionFileName = `${sessionId}.${this.minerScreen}`;
-
-      const possiblePaths = [
-        `/tmp/uscreens/S-${username}/${sessionFileName}`,
-        `/var/run/screen/S-${username}/${sessionFileName}`,
-        `/tmp/screens/S-${username}/${sessionFileName}`,
-        `/run/screen/S-${username}/${sessionFileName}`,
-      ];
-
-      let removed = false;
-      for (const sessionPath of possiblePaths) {
-        try {
-          if (await this.fileExists(sessionPath)) {
-            await this.safeUnlink(sessionPath);
-            this.loggingService.log(
-              `🗑️ Manually removed orphaned session file: ${sessionPath}`,
-              'INFO',
-              'miner-manager',
-            );
-            removed = true;
-            break;
-          }
-        } catch {
-          // Continue trying other paths
-          continue;
-        }
-      }
-
-      if (!removed) {
-        // If we couldn't find the file in common locations, try using find command
-        try {
-          const findResult = await this.execCommand(
-            `find /tmp /var/run /run -name "${sessionFileName}" 2>/dev/null || true`,
-            3000,
-          );
-
-          const foundPaths = findResult
-            .trim()
-            .split('\n')
-            .filter((path) => path.trim());
-
-          for (const foundPath of foundPaths) {
-            try {
-              if (await this.fileExists(foundPath)) {
-                await this.safeUnlink(foundPath);
-                this.loggingService.log(
-                  `🗑️ Manually removed orphaned session file: ${foundPath}`,
-                  'INFO',
-                  'miner-manager',
-                );
-                removed = true;
-              }
-            } catch {
-              continue;
-            }
-          }
-        } catch {
-          // Find command failed, that's okay
-        }
-      }
-
-      if (!removed) {
-        this.loggingService.log(
-          `⚠️ Could not locate session file for cleanup: ${sessionFileName}`,
-          'WARN',
-          'miner-manager',
-        );
-      }
-    } catch (error) {
-      this.loggingService.log(
-        `❌ Error during manual session file cleanup: ${error instanceof Error ? error.message : String(error)}`,
-        'ERROR',
-        'miner-manager',
-      );
-    }
-  }
-
   public async startMiner(): Promise<boolean> {
     try {
-      const miner = await this.getMinerFromFlightsheet();
+      const miner = await this.configService.getMinerSoftware();
       if (!miner) {
         const error = 'Cannot start miner: No miner found in flightsheet';
         this.loggingService.log(`❌ ${error}`, 'ERROR', 'miner-manager');
@@ -1918,7 +1315,7 @@ export class MinerManagerService
       }
 
       // Clean up any existing miner sessions before starting a new one
-      await this.cleanupAllMinerSessions();
+      await this.screenService.cleanupAllMinerSessions();
 
       if (process.platform === 'win32') {
         this.minerProcess = spawn(minerExecutable, ['-c', configPath], {
@@ -1932,12 +1329,12 @@ export class MinerManagerService
         // spawn was silently treated as success) and verify the session was
         // actually created before claiming the miner is running.
         await this.execCommand(
-          `screen -dmS ${this.minerScreen} "${minerExecutable}" -c "${configPath}"`,
+          `screen -dmS ${MINER_SCREEN_SESSION} "${minerExecutable}" -c "${configPath}"`,
         );
 
-        const sessionCount = await this.waitForMinerSession();
+        const sessionCount = await this.screenService.waitForMinerSession();
         if (sessionCount === 0) {
-          const error = `Miner session "${this.minerScreen}" was not created by screen`;
+          const error = `Miner session "${MINER_SCREEN_SESSION}" was not created by screen`;
           this.loggingService.log(`❌ ${error}`, 'ERROR', 'miner-manager');
           void this.logMinerError(error);
           return false;
@@ -1948,7 +1345,7 @@ export class MinerManagerService
         // Give it a moment; if the session is already gone, capture the
         // miner's error output so it gets logged.
         await new Promise((resolve) => setTimeout(resolve, 2000));
-        if ((await this.getMinerSessionCountAsync()) === 0) {
+        if ((await this.screenService.getMinerSessionCountAsync()) === 0) {
           let minerOutput = '';
           try {
             // Run briefly in the foreground to capture the startup error.
@@ -2030,7 +1427,7 @@ export class MinerManagerService
         return true;
       }
 
-      if (!(await this.isScreenAvailable())) {
+      if (!(await this.screenService.isScreenAvailable())) {
         this.loggingService.log(
           'ℹ️ Screen not available, skipping miner stop',
           'DEBUG',
@@ -2049,7 +1446,7 @@ export class MinerManagerService
       }
 
       // Clean up all miner sessions instead of just trying to stop one
-      await this.cleanupAllMinerSessions();
+      await this.screenService.cleanupAllMinerSessions();
       this.updateMinerRunningCache(false);
 
       // Set the manual stop flag if applicable
@@ -2122,7 +1519,7 @@ export class MinerManagerService
         'Flightsheet update timeout after 25 seconds',
       );
 
-      const miner = await this.getMinerFromFlightsheet();
+      const miner = await this.configService.getMinerSoftware();
 
       if (!miner) {
         await this.logMinerError('No miner found from flightsheet.');
@@ -2169,7 +1566,7 @@ export class MinerManagerService
           'miner-manager',
         );
 
-        const miner = await this.getMinerFromFlightsheet();
+        const miner = await this.configService.getMinerSoftware();
         if (miner) {
           void this.startMiner();
         } else {
@@ -2250,7 +1647,7 @@ export class MinerManagerService
       .toLowerCase();
 
     // Check for multiple sessions and log warning (only every 5 minutes to reduce noise)
-    const sessionCount = await this.getMinerSessionCountAsync();
+    const sessionCount = await this.screenService.getMinerSessionCountAsync();
     if (sessionCount > 1 && currentTime.endsWith(':00')) {
       // Only log on hour boundaries
       this.loggingService.log(
@@ -2391,7 +1788,7 @@ export class MinerManagerService
       if (
         appliesToday &&
         !this.firedScheduledRestarts.has(fireKey) &&
-        this.isWithinRestartWindow(now, restartTime)
+        isWithinRestartWindow(now, restartTime, this.RESTART_MATCH_WINDOW_MS)
       ) {
         this.firedScheduledRestarts.add(fireKey);
         this.loggingService.log(
@@ -2413,31 +1810,15 @@ export class MinerManagerService
     }
   }
 
-  /**
-   * True if `now` is within RESTART_MATCH_WINDOW_MS after the given HH:MM
-   * time today. Handles the wrap-around case where the scheduled time is just
-   * after midnight relative to `now`.
-   */
-  private isWithinRestartWindow(now: Date, hhmm: string): boolean {
-    const [h, m] = hhmm.split(':').map((part) => parseInt(part, 10));
-    if (Number.isNaN(h) || Number.isNaN(m)) {
-      return false;
-    }
-    const scheduled = new Date(now);
-    scheduled.setHours(h, m, 0, 0);
-    const diff = now.getTime() - scheduled.getTime();
-    return diff >= 0 && diff <= this.RESTART_MATCH_WINDOW_MS;
-  }
-
   private isTimeInRange(
     currentTime: string,
     startTime: string,
     endTime: string,
   ): boolean {
     // Convert all times to minutes for easier comparison
-    const current = this.timeToMinutes(currentTime);
-    const start = this.timeToMinutes(startTime);
-    let end = this.timeToMinutes(endTime);
+    const current = timeToMinutes(currentTime);
+    const start = timeToMinutes(startTime);
+    let end = timeToMinutes(endTime);
 
     // Special case: if end time is 00:00, treat it as end of day (24:00 = 1440 minutes)
     // This handles schedules like "08:00-00:00" (8 AM to midnight)
@@ -2462,114 +1843,6 @@ export class MinerManagerService
     }
   }
 
-  // Helper to convert HH:MM to minutes
-  private timeToMinutes(time: string): number {
-    const [hours, minutes] = time.split(':').map(Number);
-    return hours * 60 + minutes;
-  }
-
-  /**
-   * Smart error tracking to prevent API spam
-   * Only reports errors to API after multiple occurrences and with cooldown
-   */
-  private trackAndReportError(errorKey: string, fullMessage: string): void {
-    const now = new Date();
-
-    // Clean up old error entries periodically
-    if (Math.random() < 0.1) {
-      // 10% chance on each call
-      this.cleanupOldErrorEntries(now);
-    }
-
-    // Get or create error tracking entry
-    let errorEntry = this.errorTracker.get(errorKey);
-    if (!errorEntry) {
-      errorEntry = {
-        count: 0,
-        firstSeen: now,
-        lastSeen: now,
-      };
-      this.errorTracker.set(errorKey, errorEntry);
-    }
-
-    // Update error tracking
-    errorEntry.count++;
-    errorEntry.lastSeen = now;
-
-    // Log locally for debugging
-    this.loggingService.log(
-      `📊 Error tracking: "${errorKey}" - Count: ${errorEntry.count}/${this.ERROR_REPORT_THRESHOLD}`,
-      'DEBUG',
-      'miner-manager',
-    );
-
-    // Check if we should report to API
-    const shouldReport = this.shouldReportError(errorEntry, now);
-
-    if (shouldReport) {
-      this.loggingService.log(
-        `📤 Reporting error to API after ${errorEntry.count} occurrences: ${errorKey}`,
-        'INFO',
-        'miner-manager',
-      );
-
-      errorEntry.lastReported = now;
-      // Don't await to avoid blocking health checks
-      void this.logMinerError(fullMessage);
-    } else {
-      this.loggingService.log(
-        `⏳ Error not yet reported (${errorEntry.count}/${this.ERROR_REPORT_THRESHOLD}): ${errorKey}`,
-        'DEBUG',
-        'miner-manager',
-      );
-    }
-  }
-
-  /**
-   * Determine if error should be reported to API based on tracking rules
-   */
-  private shouldReportError(
-    errorEntry: {
-      count: number;
-      firstSeen: Date;
-      lastSeen: Date;
-      lastReported?: Date;
-    },
-    now: Date,
-  ): boolean {
-    // Report if we've reached the threshold
-    if (errorEntry.count >= this.ERROR_REPORT_THRESHOLD) {
-      // Check cooldown if already reported before
-      if (errorEntry.lastReported) {
-        const timeSinceLastReport =
-          now.getTime() - errorEntry.lastReported.getTime();
-        if (timeSinceLastReport < this.ERROR_REPORT_COOLDOWN) {
-          return false; // Still in cooldown period
-        }
-      }
-      return true; // Ready to report
-    }
-
-    return false; // Haven't reached threshold yet
-  }
-
-  /**
-   * Clean up old error entries to prevent memory leaks
-   */
-  private cleanupOldErrorEntries(now: Date): void {
-    for (const [errorKey, errorEntry] of this.errorTracker.entries()) {
-      const timeSinceLastSeen = now.getTime() - errorEntry.lastSeen.getTime();
-      if (timeSinceLastSeen > this.ERROR_TRACKER_CLEANUP_INTERVAL) {
-        this.errorTracker.delete(errorKey);
-        this.loggingService.log(
-          `🧹 Cleaned up old error entry: ${errorKey}`,
-          'DEBUG',
-          'miner-manager',
-        );
-      }
-    }
-  }
-
   private async logMinerError(message: string, stack?: string): Promise<void> {
     try {
       const config = await this.configService.getConfig();
@@ -2583,7 +1856,7 @@ export class MinerManagerService
       }
 
       const additionalInfo = {
-        minerSoftware: await this.getMinerFromFlightsheet(),
+        minerSoftware: await this.configService.getMinerSoftware(),
         wasRunning: this.isMinerRunning(),
         crashCount: this.crashCount,
         lastCrashTime: this.lastCrashTime?.toISOString(),
@@ -2692,7 +1965,7 @@ export class MinerManagerService
         .toLocaleString('en-US', { weekday: 'long' })
         .toLowerCase();
       const currentTime = now.toTimeString().split(' ')[0].substring(0, 5);
-      const currentMinutes = this.timeToMinutes(currentTime);
+      const currentMinutes = timeToMinutes(currentTime);
 
       const schedulingEnabled =
         config.schedules?.scheduledMining?.enabled || false;
@@ -2702,8 +1975,8 @@ export class MinerManagerService
       // Check each period and determine active status
       const periodStatuses = periods.map((period, index) => {
         const inDay = period.days?.includes(currentDay) || false;
-        const start = this.timeToMinutes(period.startTime);
-        const end = this.timeToMinutes(period.endTime);
+        const start = timeToMinutes(period.startTime);
+        const end = timeToMinutes(period.endTime);
 
         let inTimeRange = false;
         if (start <= end) {
@@ -2739,7 +2012,7 @@ export class MinerManagerService
             }
 
             const restartTime = restart.time;
-            const timeMinutes = this.timeToMinutes(restartTime);
+            const timeMinutes = timeToMinutes(restartTime);
             return {
               time: restartTime,
               minutes: timeMinutes,
