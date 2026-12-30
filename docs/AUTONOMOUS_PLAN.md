@@ -53,20 +53,20 @@ Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**
 
 ## Phase B — Test- & CI-Fundament (Voraussetzung für alles andere)
 
-- [ ] **B1** Jest-Setup für `src`: `test`-Script + `jest`-Key in `package.json` (ts-jest, `rootDir: src`, `testRegex: .*\.spec\.ts$`, coverage-Threshold initially 0).
+- [x] **B1** Jest-Setup für `src`: `test`-Script + `jest`-Key in `package.json` (ts-jest, `rootDir: src`, `testRegex: .*\.spec\.ts$`, coverage-Threshold initially 0).
   - Akzeptanz: `npm test` findet und führt Specs aus `src/` aus; `npm run test:cov` läuft.
-- [ ] **B2** Kaputte/leere Specs ersetzen:
+- [x] **B2** Kaputte/leere Specs ersetzen:
   - `app.controller.spec.ts` ist currently eine **Kopie des Controllers ohne describe/it** → durch echten Test ersetzen (Controller liefert index.html / sendFile-Pfad).
   - `test/app.e2e-spec.ts:23` erwartet `'Hello World!'` → Erwartung an aktuelles Verhalten anpassen (`dist/public/index.html` ausgeliefert).
   - Akzeptanz: `npm test` grün, 0 "Passado sem asserções"-Specs; E2E-Test matcht echten Route-Verhalten.
-- [ ] **B3** Echte Unit-Tests für risikoreiche Logik (nicht Boilerplate "should be defined"):
+- [x] **B3** Echte Unit-Tests für risikoreiche Logik (nicht Boilerplate "should be defined"):
   - `config.service.ts:cleanupConfig` (Benchmark-Feld-Erhalt — data-loss-Bug aus FIX_PLAN A3, Regressionsschutz!)
   - `shared/utils/*` (withTimeout, errMessage, fileExists, execCommand)
   - `scripts/smart-build.js` Pfad-Auswahl (reine Logik, ohne Termux mockbar)
   - Akzeptanz: `npm test` ≥ 15 echte Tests, grün; jedes util mit ≥ 1 Edge-Case-Test.
-- [ ] **B4** Lint/Format-Automation: `lint` (`eslint .`) + `format:check` (`prettier --check .`) Scripts; `eslint.config.mjs`: `ecmaVersion` 5 → ES2022, `no-explicit-any` vorerst `warn` (Flut existsiert, Phase D räumt auf), `no-floating-promises` → `error`.
+- [x] **B4** Lint/Format-Automation: `lint` (`eslint .`) + `format:check` (`prettier --check .`) Scripts; `eslint.config.mjs`: `ecmaVersion` 5 → ES2022, `no-explicit-any` vorerst `warn` (Flut existsiert, Phase D räumt auf), `no-floating-promises` → `error`.
   - Akzeptanz: `npm run lint` exits 0 (oder nur warnings, die als solche markiert sind); CI führt es aus.
-- [ ] **B5** CI (GitHub Actions, `.github/workflows/ci.yml`): install → lint → `tsc --noEmit` → `npm test` → `npm run build`. Node 22.x matrix + 1 Termux-ähnlicher Pfad (build:termux) falls Runner ARM kann — sonst nur x64.
+- [x] **B5** CI (GitHub Actions, `.github/workflows/ci.yml`): install → lint → `tsc --noEmit` → `npm test` → `npm run build`. Node 22.x matrix + 1 Termux-ähnlicher Pfad (build:termux) falls Runner ARM kann — sonst nur x64.
   - Akzeptanz: PR-Check grün auf aktueller main; Rote-Batch-Regression wird von CI gefangen (mit absichtlich kaputtem Test testen, dann reverten).
 
 **Phase-B-Gate:** `npm test` > 0 echte grüne Tests · `npm run lint` clean · CI grün.
@@ -168,4 +168,4 @@ Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**
 
 ## Last verified
 
-- 2026-12-30: Phase A complete (A1-A6). Gates: audit prod 0 crit/high, tsc+build+boot gruen. A7 = User-Action (Pin setzen).
+- 2026-12-30: Phase A+B complete. B: 24/24 tests, lint 0 errors (619 warn = unsafe-* family, D5), CI added. Bonus bugs found+fixed: miner-pool await, flightsheet artifact-diff.
