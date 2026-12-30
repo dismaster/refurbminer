@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RefurbMiner Dashboard</title>    
     <link rel="icon" type="image/png" href="favicon.png">
-    <link href="https://cdn.jsdelivr.net/npm/@coreui/coreui@4.3.0/dist/css/coreui.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="vendor/coreui/coreui.min.css" rel="stylesheet">
+    <link href="vendor/font-awesome/css/all.min.css" rel="stylesheet">
     <link href="styles/globals.css" rel="stylesheet">
     <link href="styles/theme.css" rel="stylesheet">
     <link href="styles/neumorphism.css" rel="stylesheet">
@@ -295,12 +295,22 @@
         </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="vendor/chartjs/chart.umd.min.js"></script>
     <script>
 let hashrateChart;
 let isLoading = false;
 let activityLog = [];
 let previousTelemetryData = null; // Track previous telemetry for activity comparison
+
+// Escape API-supplied values before interpolating into innerHTML templates (XSS).
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 // Health status update function
 function updateHealthStatus(isHealthy, message, hasWarnings = false) {
@@ -322,21 +332,21 @@ function updateHealthStatus(isHealthy, message, hasWarnings = false) {
         healthIndicator.classList.add('healthy');
         healthIndicator.innerHTML = `
             <i class="fas fa-heart-pulse"></i>
-            <span id="health-status-text">${message || 'Healthy'}</span>
+            <span id="health-status-text">${escapeHtml(message) || 'Healthy'}</span>
         `;
     } else if (isHealthy && hasWarnings) {
         // Warning state (running but with issues)
         healthIndicator.classList.add('warning');
         healthIndicator.innerHTML = `
             <i class="fas fa-exclamation-triangle"></i>
-            <span id="health-status-text">${message || 'Running with warnings'}</span>
+            <span id="health-status-text">${escapeHtml(message) || 'Running with warnings'}</span>
         `;
     } else {
         // Error state
         healthIndicator.classList.add('error');
         healthIndicator.innerHTML = `
             <i class="fas fa-heart-crack"></i>
-            <span id="health-status-text">${message || 'Unhealthy'}</span>
+            <span id="health-status-text">${escapeHtml(message) || 'Unhealthy'}</span>
         `;
     }
 }
@@ -654,7 +664,7 @@ function updateRecentActivity() {
         
         div.innerHTML = `
             <i class="fas ${icon}"></i>
-            <span>${activity.message}</span>
+            <span>${escapeHtml(activity.message)}</span>
             <small class="text-muted float-end">${activity.timestamp.toLocaleTimeString()}</small>
         `;
         
@@ -1249,8 +1259,8 @@ function updateSchedules(schedules, statusData) {
                 div.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>${period.startTime} - ${period.endTime}</strong><br>
-                            <small>Days: ${period.days ? period.days.join(', ') : 'All days'}</small>
+                            <strong>${escapeHtml(period.startTime)} - ${escapeHtml(period.endTime)}</strong><br>
+                            <small>Days: ${period.days ? escapeHtml(period.days.join(', ')) : 'All days'}</small>
                         </div>
                         <div class="text-sm">
                             ${period.isActive ? 
@@ -1269,7 +1279,7 @@ function updateSchedules(schedules, statusData) {
                 statusDiv.className = 'schedule-item';
                 statusDiv.innerHTML = `
                     <div class="text-sm">
-                        <i class="fas fa-clock"></i> Current: ${statusData.scheduleStatus.currentDay} ${statusData.scheduleStatus.currentTime}<br>
+                        <i class="fas fa-clock"></i> Current: ${escapeHtml(statusData.scheduleStatus.currentDay)} ${escapeHtml(statusData.scheduleStatus.currentTime)}<br>
                         <i class="fas fa-info-circle"></i> Should mine: ${statusData.scheduleStatus.shouldMine ? 'Yes' : 'No'}
                     </div>
                 `;
@@ -1285,8 +1295,8 @@ function updateSchedules(schedules, statusData) {
             const div = document.createElement('div');
             div.className = 'schedule-item';
             div.innerHTML = `
-                <strong>${period.start} - ${period.end}</strong><br>
-                <small>Days: ${period.days ? period.days.join(', ') : 'All days'}</small>
+                <strong>${escapeHtml(period.start)} - ${escapeHtml(period.end)}</strong><br>
+                <small>Days: ${period.days ? escapeHtml(period.days.join(', ')) : 'All days'}</small>
             `;
             miningPeriods.appendChild(div);
         });
@@ -1304,10 +1314,10 @@ function updateSchedules(schedules, statusData) {
                 div.className = 'schedule-item';
                 div.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center">
-                        <div><strong>Restart at ${time}</strong></div>
+                        <div><strong>Restart at ${escapeHtml(time)}</strong></div>
                         <div class="text-sm">
                             ${statusData.scheduleStatus.nextRestart ? 
-                                `<span class="text-info"><i class="fas fa-clock"></i> Next: ${statusData.scheduleStatus.nextRestart}</span>` : 
+                                `<span class="text-info"><i class="fas fa-clock"></i> Next: ${escapeHtml(statusData.scheduleStatus.nextRestart)}</span>` : 
                                 '<span class="text-muted">Not scheduled</span>'
                             }
                         </div>
@@ -1324,7 +1334,7 @@ function updateSchedules(schedules, statusData) {
         schedules.restarts.forEach(restart => {
             const div = document.createElement('div');
             div.className = 'schedule-item';
-            div.innerHTML = `<strong>Restart at ${restart}</strong>`;
+            div.innerHTML = `<strong>Restart at ${escapeHtml(restart)}</strong>`;
             restartSchedule.appendChild(div);
         });
     } else {
@@ -1399,7 +1409,20 @@ const initializeApp = () => {
     // Initialize dashboard
     showLoading();
     fetchTelemetry();
-    setInterval(fetchTelemetry, 30000);
+    // Keep the interval handle so it can be cleared when the tab is hidden —
+    // avoids piling up polling in background tabs (browsers already throttle,
+    // but explicit cleanup is cheap and correct).
+    let pollTimer = setInterval(fetchTelemetry, 30000);
+    window.addEventListener('pagehide', () => clearInterval(pollTimer));
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            clearInterval(pollTimer);
+            pollTimer = undefined;
+        } else if (!pollTimer) {
+            fetchTelemetry();
+            pollTimer = setInterval(fetchTelemetry, 30000);
+        }
+    });
 };
 
 // Initialize on DOM content loaded

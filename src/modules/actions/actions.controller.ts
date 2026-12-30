@@ -1,8 +1,15 @@
-import { Controller, Post, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  UseGuards,
+  BadRequestException,
+} from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ActionsService } from './actions.service';
 import { ConfigService } from '../config/config.service';
 
 @Controller('actions')
+@UseGuards(ThrottlerGuard)
 export class ActionsController {
   constructor(
     private readonly actionsService: ActionsService,
@@ -13,6 +20,7 @@ export class ActionsController {
    * Manually trigger a check for pending actions
    */
   @Post('check')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async checkActions() {
     await this.actionsService.checkForPendingActions();
     return { success: true, message: 'Action check triggered' };
@@ -22,6 +30,7 @@ export class ActionsController {
    * Manually trigger miner restart
    */
   @Post('restart-miner')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async restartMiner() {
     if (await this.configService.getBenchmarkFlag()) {
       throw new BadRequestException(
@@ -36,6 +45,7 @@ export class ActionsController {
    * Manually trigger config reload
    */
   @Post('reload-config')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async reloadConfig() {
     await this.actionsService.reloadConfig();
     return { success: true, message: 'Config reload initiated' };
@@ -45,6 +55,7 @@ export class ActionsController {
    * Manually stop mining
    */
   @Post('stop')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async stopMining() {
     if (await this.configService.getBenchmarkFlag()) {
       throw new BadRequestException('Cannot stop mining during benchmark mode');
@@ -57,6 +68,7 @@ export class ActionsController {
    * Manually start mining
    */
   @Post('start')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async startMining() {
     if (await this.configService.getBenchmarkFlag()) {
       throw new BadRequestException(

@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Param } from '@nestjs/common';
 import { FlightsheetService } from './flightsheet.service';
 import { EnvironmentConfigUtil } from './utils/environment-config.util';
+import { MinerNameParamDto } from '../../shared/dto/common.dto';
 
 @Controller('flightsheet')
 export class FlightsheetController {
@@ -17,8 +18,10 @@ export class FlightsheetController {
 
   /** ✅ Get flightsheet for specific miner */
   @Get(':miner')
-  async getFlightsheet(@Param('miner') miner: string) {
-    const flightsheet = await this.flightsheetService.getFlightsheet(miner);
+  async getFlightsheet(@Param() params: MinerNameParamDto) {
+    const flightsheet = await this.flightsheetService.getFlightsheet(
+      params.miner,
+    );
     return flightsheet ? flightsheet : { error: 'Flightsheet not found.' };
   }
 

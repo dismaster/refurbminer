@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Param } from '@nestjs/common';
 import { MinerSoftwareService } from './miner-software.service';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
+import { MinerNameParamDto } from '../../shared/dto/common.dto';
 
 @Controller('miner-software')
 export class MinerSoftwareController {
@@ -38,23 +39,24 @@ export class MinerSoftwareController {
    * Get specific miner information
    */
   @Get(':miner/info')
-  async getMinerInfo(@Param('miner') minerName: string) {
-    return this.minerSoftwareService.getMinerInfo(minerName);
+  async getMinerInfo(@Param() params: MinerNameParamDto) {
+    return this.minerSoftwareService.getMinerInfo(params.miner);
   }
 
   /**
    * Validate specific miner
    */
   @Get(':miner/validate')
-  async validateMiner(@Param('miner') minerName: string) {
-    return await this.minerSoftwareService.validateMiner(minerName);
+  async validateMiner(@Param() params: MinerNameParamDto) {
+    return await this.minerSoftwareService.validateMiner(params.miner);
   }
 
   /**
    * Get download information for a miner
    */
   @Get(':miner/download-info')
-  async getDownloadInfo(@Param('miner') minerName: string) {
+  async getDownloadInfo(@Param() params: MinerNameParamDto) {
+    const minerName = params.miner;
     const compatibility =
       await this.minerSoftwareService.checkCPUCompatibility();
     const downloadInfo = this.minerSoftwareService.getDownloadInfo(
@@ -80,7 +82,8 @@ export class MinerSoftwareController {
    * Set executable permissions for a miner
    */
   @Post(':miner/set-executable')
-  async setExecutablePermissions(@Param('miner') minerName: string) {
+  async setExecutablePermissions(@Param() params: MinerNameParamDto) {
+    const minerName = params.miner;
     const success =
       await this.minerSoftwareService.setExecutablePermissions(minerName);
 

@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { execCommand as execCommandUtil } from '../../shared/utils/exec-command.util';
 import { LoggingService } from '../logging/logging.service';
 import { OsDetectionService } from '../device-monitoring/os-detection/os-detection.service';
 import { ConfigService } from '../config/config.service';
-import { exec } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
-import { promisify } from 'util';
 import {
   MinerInfo,
   SystemCompatibility,
@@ -33,25 +32,18 @@ export class MinerSoftwareService {
     'https://raw.githubusercontent.com/zzpajk/ccminer-ARM-percore/main/tools/termux-install.sh';
   private static readonly PERCORE_REPO_DIR = `${process.env.HOME || '~'}/ccminer`;
 
-  private readonly execAsync = promisify(exec);
-
   constructor(
     private readonly loggingService: LoggingService,
     private readonly osDetectionService: OsDetectionService,
     private readonly configService: ConfigService,
   ) {}
 
-  private async execCommand(
+  private execCommand(
     command: string,
     timeout?: number,
     maxBuffer: number = 10 * 1024 * 1024,
   ): Promise<string> {
-    const { stdout } = await this.execAsync(command, {
-      encoding: 'utf8',
-      timeout,
-      maxBuffer,
-    });
-    return stdout ?? '';
+    return execCommandUtil(command, { timeout, maxBuffer });
   }
 
   private getMinerExecutableName(minerName: string): string {

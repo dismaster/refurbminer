@@ -110,12 +110,7 @@ export class MinerDataService implements OnModuleInit, OnApplicationShutdown {
         40000,
         'Telemetry send timeout after 40 seconds',
       );
-      // Debug telemetry logging disabled to reduce noise
-      // this.loggingService.log(
-      //  `📡 Sending telemetry:\nminerId: ${this.minerId}\nData: ${JSON.stringify(telemetryData, null, 2)}`,
-      //  'DEBUG',
-      //  'miner-data'
-      // );
+      // Debug telemetry logging intentionally disabled to reduce noise
 
       await this.apiService.updateTelemetry(this.minerId, telemetryData);
       this.lastTelemetrySentAt = new Date().toISOString();

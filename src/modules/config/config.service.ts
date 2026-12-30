@@ -10,6 +10,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
+import { getApiUrl } from '../../shared/utils/api-url.util';
+import { getRigToken as resolveRigToken } from '../../shared/utils/rig-token.util';
 
 interface SchedulePeriod {
   startTime: string;
@@ -76,6 +78,7 @@ interface Config {
 export class ConfigService implements OnModuleInit, OnApplicationShutdown {
   private configPath = path.join(process.cwd(), 'config', 'config.json');
   private syncInterval?: NodeJS.Timeout;
+  private syncInFlight = false;
   private apiUrl: string;
   private readonly MAX_BACKUPS = 5; // Maximum number of backup files to keep
 
@@ -98,7 +101,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
     private readonly loggingService: LoggingService,
     private readonly httpService: HttpService,
   ) {
-    this.apiUrl = process.env.API_URL || 'https://api.refurbminer.de';
+    this.apiUrl = getApiUrl();
   }
 
   private async writeJsonAtomic(
@@ -182,7 +185,14 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
       // Set up periodic sync every minute as required for real-time config updates
       this.syncInterval = setInterval(
         () => {
-          void this.syncConfigWithApi();
+          // Overlap guard: skip this tick if the previous sync is still running
+          if (this.syncInFlight) {
+            return;
+          }
+          this.syncInFlight = true;
+          void this.syncConfigWithApi().finally(() => {
+            this.syncInFlight = false;
+          });
         },
         60 * 1000, // 1 minute - config must be fresh for minute-based schedule checks
       );
@@ -295,7 +305,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
   }
 
   getRigToken(): string | null {
-    const token = process.env.RIG_TOKEN;
+    const token = resolveRigToken();
     if (!token) {
       this.loggingService.log(
         '❌ RIG_TOKEN not found in environment',
@@ -303,7 +313,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
         'config',
       );
     }
-    return token || null;
+    return token;
   }
 
   async getMinerId(): Promise<string> {

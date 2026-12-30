@@ -177,15 +177,16 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
         throw apiError; // Re-throw to be handled by outer catch
       }
     } catch (error) {
-      if (error.message?.includes('timeout')) {
+      const message = errMessage(error);
+      if (message.includes('timeout')) {
         this.loggingService.log(
-          `⏰ Action check timed out: ${(error as Error).message}`,
+          `⏰ Action check timed out: ${message}`,
           'WARN',
           'actions',
         );
       } else {
         this.loggingService.log(
-          `❌ Error checking for actions: ${(error as Error).message}`,
+          `❌ Error checking for actions: ${message}`,
           'ERROR',
           'actions',
         );
@@ -277,7 +278,7 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
       await this.apiService.updateMinerActionStatus(
         action._id,
         MinerActionStatus.FAILED,
-        error.message,
+        errMessage(error),
       );
     }
   }
@@ -336,11 +337,8 @@ export class ActionsService implements OnModuleInit, OnApplicationShutdown {
     );
 
     try {
-      // First import the OsDetectionService
-      const osDetectionService = new (
-        await import('../device-monitoring/os-detection/os-detection.service')
-      ).OsDetectionService(this.loggingService);
-      const osType = osDetectionService.detectOS();
+      // Use the injected OsDetectionService (was: manual `new` of a second instance)
+      const osType = this.osDetectionService.detectOS();
 
       this.loggingService.log(
         `🖥️ Restarting device on ${osType} platform`,
@@ -1624,18 +1622,16 @@ exit $UPDATE_EXIT_CODE`;
           'actions',
         );
       }
-    } catch (error: any) {
+    } catch (error) {
+      const message = errMessage(error);
       this.loggingService.log(
-        `❌ Failed to toggle torch: ${error.message}`,
+        `❌ Failed to toggle torch: ${message}`,
         'ERROR',
         'actions',
       );
 
       // Check if termux-api might be missing
-      if (
-        error.message.includes('not found') ||
-        error.message.includes('No such file')
-      ) {
+      if (message.includes('not found') || message.includes('No such file')) {
         this.loggingService.log(
           '⚠️ Termux-api package might not be installed',
           'WARN',
@@ -1697,7 +1693,7 @@ exit $UPDATE_EXIT_CODE`;
       return this.osDetectionService.detectOS();
     } catch (error) {
       this.loggingService.log(
-        `Failed to detect OS type: ${(error as Error).message}`,
+        `Failed to detect OS type: ${errMessage(error)}`,
         'WARN',
         'actions',
       );
@@ -1750,7 +1746,7 @@ exit $UPDATE_EXIT_CODE`;
       }
     } catch (error) {
       this.loggingService.log(
-        `Could not detect Linux distribution: ${(error as Error).message}`,
+        `Could not detect Linux distribution: ${errMessage(error)}`,
         'WARN',
         'actions',
       );
@@ -1901,7 +1897,7 @@ chmod 644 ${logPath} 2>/dev/null || true
       );
     } catch (error) {
       this.loggingService.log(
-        `Failed to send notification: ${(error as Error).message}`,
+        `Failed to send notification: ${errMessage(error)}`,
         'DEBUG',
         'actions',
       );

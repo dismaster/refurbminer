@@ -3,6 +3,7 @@ import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { LoggingService } from './modules/logging/logging.service';
 import { GlobalExceptionFilter } from './shared/filters/global-exception.filter';
+import { configureApp } from './shared/app-config.util';
 import { errMessage } from './shared/utils/error-message.util';
 import * as os from 'os';
 import { promises as fs } from 'fs';
@@ -22,11 +23,11 @@ async function bootstrap() {
   // Global exception filter
   app.useGlobalFilters(new GlobalExceptionFilter(loggingService));
 
+  // Validation, security headers, CORS (shared with e2e tests)
+  configureApp(app);
+
   // Enable graceful shutdown hooks
   app.enableShutdownHooks();
-
-  // Enable CORS
-  app.enableCors();
 
   const port = process.env.PORT || 3000;
   await app.listen(port);

@@ -1,9 +1,6 @@
-import { exec } from 'child_process';
 import { LRUCache } from '../../device-monitoring/os-detection/lru-cache';
+import { execCommand as execCommandUtil } from '../../../shared/utils/exec-command.util';
 import { NETWORK_CONSTANTS } from './network-info-constants';
-import { promisify } from 'util';
-
-const execAsync = promisify(exec);
 
 // Define NetworkInfo interface outside of class
 export interface NetworkInfo {
@@ -129,12 +126,11 @@ export class NetworkInfoUtil {
   // Active HTTP requests to manage and abort if needed - using proper AbortController instead of timeouts
   private static activeRequests: { [key: string]: HttpRequest } = {};
 
-  private static async execCommand(
+  private static execCommand(
     command: string,
     timeout?: number,
   ): Promise<string> {
-    const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
-    return stdout ?? '';
+    return execCommandUtil(command, { timeout });
   }
 
   private static delay(ms: number): Promise<void> {

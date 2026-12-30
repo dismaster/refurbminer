@@ -2,7 +2,9 @@ import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
-import * as fs from 'fs';
+import { getApiUrl } from '../../shared/utils/api-url.util';
+import { errMessage } from '../../shared/utils/error-message.util';
+import { getRigToken as resolveRigToken } from '../../shared/utils/rig-token.util';
 import { LoggingService } from '../logging/logging.service';
 import * as dotenv from 'dotenv';
 
@@ -24,7 +26,7 @@ export class ApiCommunicationService {
     private readonly httpService: HttpService,
     private readonly loggingService: LoggingService,
   ) {
-    this.apiUrl = process.env.API_URL || 'https://api.refurbminer.de';
+    this.apiUrl = getApiUrl();
     this.rigToken = process.env.RIG_TOKEN || '';
     this.loggingService.log(
       `✅ API Communication Service initialized with URL: ${this.apiUrl}`,
@@ -80,13 +82,15 @@ export class ApiCommunicationService {
           break;
         }
 
+        // Exponential backoff with jitter: 1s, 2s, 4s… (+0–250ms random)
+        const backoff =
+          delayMs * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 250);
         this.loggingService.log(
-          `⚠️ ${context} failed (attempt ${attempt}/${retries + 1}). Retrying in ${delayMs}ms...`,
+          `⚠️ ${context} failed (attempt ${attempt}/${retries + 1}). Retrying in ${backoff}ms...`,
           'WARN',
           'api',
         );
-
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await new Promise((resolve) => setTimeout(resolve, backoff));
       }
     }
 
@@ -153,7 +157,7 @@ export class ApiCommunicationService {
 
       return response.data;
     } catch (error) {
-      if (error.message?.includes('timeout')) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ Registration timed out after 30 seconds`,
           'WARN',
@@ -161,7 +165,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Registration failed: ${error.message}`,
+          `❌ Registration failed: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -192,8 +196,8 @@ export class ApiCommunicationService {
       );
 
       return response.data;
-    } catch (error: any) {
-      if (error.message?.includes('timeout')) {
+    } catch (error) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ Config fetch timed out after 15 seconds`,
           'WARN',
@@ -201,7 +205,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Failed to fetch miner configuration: ${error.message}`,
+          `❌ Failed to fetch miner configuration: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -254,7 +258,7 @@ export class ApiCommunicationService {
       // Success - let the calling service handle success logging
       return response.data;
     } catch (error) {
-      if (error.message?.includes('timeout')) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ Telemetry update timed out after 15 seconds`,
           'WARN',
@@ -262,7 +266,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Failed to update telemetry: ${error.message}`,
+          `❌ Failed to update telemetry: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -296,8 +300,8 @@ export class ApiCommunicationService {
       );
 
       return response.data;
-    } catch (error: any) {
-      if (error.message?.includes('timeout')) {
+    } catch (error) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ Flightsheet fetch timed out after 15 seconds`,
           'WARN',
@@ -305,7 +309,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Failed to fetch flightsheet: ${error.message}`,
+          `❌ Failed to fetch flightsheet: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -344,8 +348,8 @@ export class ApiCommunicationService {
       );
 
       return response.data;
-    } catch (error: any) {
-      if (error.message?.includes('timeout')) {
+    } catch (error) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ Error logging timed out after 10 seconds`,
           'WARN',
@@ -353,7 +357,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Failed to log miner error: ${error.message}`,
+          `❌ Failed to log miner error: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -368,7 +372,7 @@ export class ApiCommunicationService {
   /** 📝 Fetch pending miner actions */
   async getPendingMinerActions(minerId: string): Promise<any> {
     try {
-      const rigToken = await this.getRigToken();
+      const rigToken = this.getRigToken();
       if (!rigToken) {
         this.loggingService.log(
           '❌ Cannot fetch actions: No rig token found',
@@ -410,7 +414,7 @@ export class ApiCommunicationService {
 
       return response.data;
     } catch (error) {
-      if (error.message?.includes('timeout')) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ API request timed out after 10 seconds for actions check`,
           'WARN',
@@ -418,7 +422,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Failed to fetch pending actions: ${error.message}`,
+          `❌ Failed to fetch pending actions: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -434,7 +438,7 @@ export class ApiCommunicationService {
     error?: string,
   ): Promise<any> {
     try {
-      const rigToken = await this.getRigToken();
+      const rigToken = this.getRigToken();
       if (!rigToken) {
         this.loggingService.log(
           '❌ Cannot update action status: No rig token found',
@@ -473,8 +477,8 @@ export class ApiCommunicationService {
       );
 
       return response.data;
-    } catch (error: any) {
-      if (error.message?.includes('timeout')) {
+    } catch (error) {
+      if (errMessage(error).includes('timeout')) {
         this.loggingService.log(
           `⏰ Action status update timed out after 10 seconds`,
           'WARN',
@@ -482,7 +486,7 @@ export class ApiCommunicationService {
         );
       } else {
         this.loggingService.log(
-          `❌ Failed to update action status: ${error.message}`,
+          `❌ Failed to update action status: ${errMessage(error)}`,
           'ERROR',
           'api',
         );
@@ -492,38 +496,17 @@ export class ApiCommunicationService {
   }
 
   /** 📝 Get rig token for authentication */
-  private async getRigToken(): Promise<string | null> {
-    try {
-      // First try from environment variable
-      if (process.env.RIG_TOKEN) {
-        return process.env.RIG_TOKEN;
-      }
-
-      // Try reading from a config file as fallback
-      try {
-        await fs.promises.access('config/rig-token.txt');
-        const token = await fs.promises.readFile(
-          'config/rig-token.txt',
-          'utf8',
-        );
-        return token.trim();
-      } catch {
-        // Ignore missing token file
-      }
-
-      this.loggingService.log(
-        '⚠️ No rig token found in env or config file',
-        'WARN',
-        'api',
-      );
-      return null;
-    } catch (error) {
-      this.loggingService.log(
-        `❌ Error reading rig token: ${error.message}`,
-        'ERROR',
-        'api',
-      );
-      return null;
+  private getRigToken(): string | null {
+    const token = resolveRigToken();
+    if (token) {
+      return token;
     }
+
+    this.loggingService.log(
+      '⚠️ No rig token found in env or config file',
+      'WARN',
+      'api',
+    );
+    return null;
   }
 }

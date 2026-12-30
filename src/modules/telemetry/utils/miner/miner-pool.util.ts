@@ -1,26 +1,5 @@
-import { exec, ExecOptionsWithStringEncoding } from 'child_process';
-import { promisify } from 'util';
 import { MinerApiConfigUtil } from './miner-api-config.util';
-
-type ExecOptionsString = Omit<ExecOptionsWithStringEncoding, 'encoding'> & {
-  encoding?: BufferEncoding;
-};
-
-const execAsync = promisify(exec) as (
-  command: string,
-  options?: ExecOptionsWithStringEncoding,
-) => Promise<{ stdout: string; stderr: string }>;
-
-const execCommand = async (
-  command: string,
-  options: ExecOptionsString = {},
-): Promise<string> => {
-  const { stdout } = await execAsync(command, {
-    encoding: 'utf8',
-    ...options,
-  } as ExecOptionsWithStringEncoding);
-  return stdout ?? '';
-};
+import { execCommand } from '../../../../shared/utils/exec-command.util';
 
 export class MinerPoolUtil {
   private static poolCache: {

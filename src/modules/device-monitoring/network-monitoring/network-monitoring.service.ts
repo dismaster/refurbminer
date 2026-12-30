@@ -1,13 +1,10 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { exec } from 'child_process';
+import { execCommand as execCommandUtil } from '../../../shared/utils/exec-command.util';
 import { withTimeout } from '../../../shared/utils/async-timeout.util';
 import { OsDetectionService } from '../os-detection/os-detection.service';
 import { ApiCommunicationService } from '../../api-communication/api-communication.service';
 import { LoggingService } from '../../logging/logging.service';
 import * as fs from 'fs';
-import { promisify } from 'util';
-
-const execAsync = promisify(exec);
 
 @Injectable()
 export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
@@ -27,6 +24,7 @@ export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
   private readonly MIN_CONSECUTIVE_SUCCESSES = 3;
   private readonly BASE_RETRY_DELAY = 5000; // 5 seconds
   private recoveryInProgress = false;
+  private monitoringInFlight = false;
   private lastRecoveryTime = 0;
   private readonly MIN_RECOVERY_INTERVAL = 120000; // 2 minutes
   private connectionStabilityTimeout?: NodeJS.Timeout; // New property for delayed reset
@@ -52,12 +50,8 @@ export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
     private readonly loggingService: LoggingService,
   ) {}
 
-  private async execCommand(
-    command: string,
-    timeout?: number,
-  ): Promise<string> {
-    const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
-    return stdout ?? '';
+  private execCommand(command: string, timeout?: number): Promise<string> {
+    return execCommandUtil(command, { timeout });
   }
 
   private delay(ms: number): Promise<void> {
@@ -378,14 +372,24 @@ export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
       clearInterval(this.networkMonitoringInterval);
     }
     this.networkMonitoringInterval = setInterval(() => {
-      this.checkAndHandleConnectivity().catch((error) => {
-        this.loggingService.log(
-          `❌ Network monitoring error: ${error instanceof Error ? error.message : String(error)}`,
-          'ERROR',
-          'network-monitoring',
-        );
-        // Continue monitoring despite errors - don't crash the app
-      });
+      // Overlap guard: checkAndHandleConnectivity can exceed the 30s tick
+      // (recovery paths include multi-second delays) — skip instead of stacking.
+      if (this.monitoringInFlight) {
+        return;
+      }
+      this.monitoringInFlight = true;
+      this.checkAndHandleConnectivity()
+        .catch((error) => {
+          this.loggingService.log(
+            `❌ Network monitoring error: ${error instanceof Error ? error.message : String(error)}`,
+            'ERROR',
+            'network-monitoring',
+          );
+          // Continue monitoring despite errors - don't crash the app
+        })
+        .finally(() => {
+          this.monitoringInFlight = false;
+        });
     }, 30000); // Check every 30 seconds
   }
 

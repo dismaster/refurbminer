@@ -1,13 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { execCommand as execCommandUtil } from '../../../shared/utils/exec-command.util';
 import { LoggingService } from '../../logging/logging.service';
 import * as fs from 'fs';
 import * as os from 'os';
-import { exec } from 'child_process';
 import { HardwareInfoUtil } from '../../telemetry/utils/hardware/hardware-info.util';
-import { promisify } from 'util';
 import { fileExists as fileExistsUtil } from '../../../shared/utils/file-exists.util';
-
-const execAsync = promisify(exec);
 
 @Injectable()
 export class OsDetectionService implements OnModuleInit {
@@ -39,12 +36,8 @@ export class OsDetectionService implements OnModuleInit {
     return data.trim();
   }
 
-  private async execCommand(
-    command: string,
-    timeout?: number,
-  ): Promise<string> {
-    const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
-    return stdout ?? '';
+  private execCommand(command: string, timeout?: number): Promise<string> {
+    return execCommandUtil(command, { timeout });
   }
   /** ✅ Detects OS type (Raspberry Pi, Termux, Linux) */
   detectOS(): string {

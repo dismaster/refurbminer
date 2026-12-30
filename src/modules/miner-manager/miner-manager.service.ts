@@ -3,6 +3,7 @@ import {
   OnModuleInit,
   OnApplicationShutdown,
 } from '@nestjs/common';
+import { execCommand as execCommandUtil } from '../../shared/utils/exec-command.util';
 import { LoggingService } from '../logging/logging.service';
 import { FlightsheetService } from '../flightsheet/flightsheet.service';
 import { ConfigService } from '../config/config.service';
@@ -1527,26 +1528,7 @@ export class MinerManagerService
       return '';
     }
 
-    return new Promise((resolve, reject) => {
-      const child = exec(
-        command,
-        { timeout, encoding: 'utf8' },
-        (error, stdout, stderr) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          if (stderr && stderr.trim().length > 0) {
-            // Treat stderr as non-fatal; return stdout for compatibility
-            resolve(stdout ?? '');
-            return;
-          }
-          resolve(stdout ?? '');
-        },
-      );
-
-      child.on('error', (err) => reject(err));
-    });
+    return execCommandUtil(command, { timeout });
   }
 
   public async isMinerRunningAsync(): Promise<boolean> {

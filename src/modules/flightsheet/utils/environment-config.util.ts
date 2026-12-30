@@ -1,28 +1,7 @@
-import { exec, ExecOptionsWithStringEncoding } from 'child_process';
 import * as os from 'os';
+import { execCommand } from '../../../shared/utils/exec-command.util';
+
 import { MemoryInfoUtil } from '../../telemetry/utils/hardware/memory-info.util';
-import { promisify } from 'util';
-
-type ExecOptionsString = Omit<ExecOptionsWithStringEncoding, 'encoding'> & {
-  encoding?: BufferEncoding;
-  stdio?: any;
-};
-
-const execAsync = promisify(exec) as (
-  command: string,
-  options?: ExecOptionsWithStringEncoding,
-) => Promise<{ stdout: string; stderr: string }>;
-
-const execCommand = async (
-  command: string,
-  options: ExecOptionsString = {},
-): Promise<string> => {
-  const { stdout } = await execAsync(command, {
-    encoding: 'utf8',
-    ...options,
-  } as ExecOptionsWithStringEncoding);
-  return stdout ?? '';
-};
 
 export interface EnvironmentInfo {
   isTermux: boolean;
@@ -140,24 +119,9 @@ export class EnvironmentConfigUtil {
 
     // CRITICAL: Do NOT override RandomX mode from backend - it knows best for the specific pool/algorithm
     // The backend already provides optimized RandomX configuration
-    // if (optimizedConfig.randomx) {
-    //   optimizedConfig.randomx.mode = environmentInfo.recommendedRandomXMode;
-    //   if (environmentInfo.recommendedRandomXMode === 'light') {
-    //     optimizedConfig.randomx['1gb-pages'] = false;
-    //   }
-    // }
 
     // CRITICAL: Do NOT override CPU configuration from backend - it provides optimal thread mapping
     // The backend already provides optimized CPU settings including thread configuration
-    // if (optimizedConfig.cpu) {
-    //   optimizedConfig.cpu['huge-pages'] = environmentInfo.shouldUseHugePages;
-    //   optimizedConfig.cpu['huge-pages-jit'] = environmentInfo.shouldUseHugePages;
-    //   optimizedConfig.cpu['memory-pool'] = environmentInfo.totalMemoryGB > 8;
-    //   optimizedConfig.cpu.yield = environmentInfo.isTermux;
-    //   if (!environmentInfo.isTermux && environmentInfo.hasRoot) {
-    //     optimizedConfig.cpu.priority = 2;
-    //   }
-    // }
 
     // Only apply Termux-specific security settings
     if (environmentInfo.isTermux) {

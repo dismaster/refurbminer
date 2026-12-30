@@ -1,12 +1,18 @@
 import { Controller, Get, Post, Put, Body, Param } from '@nestjs/common';
 import { ApiCommunicationService } from './api-communication.service';
+import {
+  ActionIdParamDto,
+  MinerIdParamDto,
+  RegisterMinerDto,
+  UpdateActionStatusDto,
+} from '../../shared/dto/common.dto';
 
 @Controller('api')
 export class ApiCommunicationController {
   constructor(private readonly apiService: ApiCommunicationService) {}
 
   @Post('register-miner')
-  async registerMiner(@Body() body: { metadata: any; minerIp: string }) {
+  async registerMiner(@Body() body: RegisterMinerDto) {
     return this.apiService.registerMiner(body.metadata, body.minerIp);
   }
 
@@ -21,17 +27,17 @@ export class ApiCommunicationController {
   }
 
   @Get('miner-actions/:minerId/pending')
-  async getPendingMinerActions(@Param('minerId') minerId: string) {
-    return this.apiService.getPendingMinerActions(minerId);
+  async getPendingMinerActions(@Param() params: MinerIdParamDto) {
+    return this.apiService.getPendingMinerActions(params.minerId);
   }
 
   @Put('miner-actions/:actionId/complete')
   async updateMinerActionStatus(
-    @Param('actionId') actionId: string,
-    @Body() body: { status: string; error?: string },
+    @Param() params: ActionIdParamDto,
+    @Body() body: UpdateActionStatusDto,
   ) {
     return this.apiService.updateMinerActionStatus(
-      actionId,
+      params.actionId,
       body.status,
       body.error,
     );

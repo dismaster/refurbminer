@@ -12,8 +12,9 @@ function detectEnvironment() {
     return 'termux';
   }
 
-  // Check if we're on Android
-  if (process.platform === 'android' || process.env.ANDROID_ROOT) {
+  // Check if we're on Android (Node's process.platform is never 'android' —
+  // the ANDROID_ROOT env var is the actual signal Termux/Android sets)
+  if (process.env.ANDROID_ROOT) {
     return 'android';
   }
 

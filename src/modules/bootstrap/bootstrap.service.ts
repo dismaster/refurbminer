@@ -11,6 +11,7 @@ import * as dotenv from 'dotenv';
 import { withTimeout } from '../../shared/utils/async-timeout.util';
 import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.util';
 import { execCommand } from '../../shared/utils/exec-command.util';
+import { DEFAULT_API_URL } from '../../shared/utils/api-url.util';
 
 // Define config interface to fix TypeScript errors
 interface MinerConfig {
@@ -215,7 +216,7 @@ export class BootstrapService implements OnModuleInit {
       LOG_TO_CONSOLE: 'true',
       SEND_LOGS_TO_BACKEND: 'false',
       BACKEND_LOG_LEVEL: 'WARN',
-      API_URL: 'https://api.refurbminer.de',
+      API_URL: DEFAULT_API_URL,
       RIG_TOKEN: '',
     };
 

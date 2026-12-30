@@ -1,13 +1,10 @@
-import { exec } from 'child_process';
 import * as os from 'os';
+import { execCommand as execCommandUtil } from '../../../../shared/utils/exec-command.util';
 import * as fs from 'fs';
 import * as path from 'path';
 import { MemoryInfoUtil } from './memory-info.util';
 import { StorageInfoUtil } from './storage-info.util';
-import { promisify } from 'util';
 import { fileExists as fileExistsUtil } from '../../../../shared/utils/file-exists.util';
-
-const execAsync = promisify(exec);
 
 export class HardwareInfoUtil {
   private static readonly VCGENCMD_PATH = path.join(
@@ -26,12 +23,11 @@ export class HardwareInfoUtil {
   private static lastTemperatureLogAt?: number;
   private static readonly TEMPERATURE_LOG_TTL = 30000; // 30 seconds
 
-  private static async execCommand(
+  private static execCommand(
     command: string,
     timeout?: number,
   ): Promise<string> {
-    const { stdout } = await execAsync(command, { encoding: 'utf8', timeout });
-    return stdout ?? '';
+    return execCommandUtil(command, { timeout });
   }
 
   private static async fileExists(filePath: string): Promise<boolean> {

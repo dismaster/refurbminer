@@ -1,4 +1,5 @@
-import { Controller, Post, Get } from '@nestjs/common';
+import { Controller, Post, Get, UseGuards } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { MinerManagerService } from './miner-manager.service';
 import { ConfigService } from '../config/config.service';
 import { exec } from 'child_process';
@@ -10,12 +11,14 @@ import { fileExists as fileExistsUtil } from '../../shared/utils/file-exists.uti
 const execAsync = promisify(exec);
 
 @Controller('miner')
+@UseGuards(ThrottlerGuard)
 export class MinerManagerController {
   constructor(
     private readonly minerManagerService: MinerManagerService,
     private readonly configService: ConfigService,
   ) {}
   @Post('start')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async startMiner() {
     const result = await withTimeout(
       this.minerManagerService.startMiner(),
@@ -29,6 +32,7 @@ export class MinerManagerController {
     };
   }
   @Post('stop')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async stopMiner() {
     const result = await this.minerManagerService.stopMiner(true); // Set manual stop flag
     return {
@@ -36,6 +40,7 @@ export class MinerManagerController {
     };
   }
   @Post('restart')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async restartMiner() {
     await withTimeout(
       this.minerManagerService.restartMiner(),

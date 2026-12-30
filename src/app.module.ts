@@ -20,6 +20,7 @@ import { ConfigModule } from './modules/config/config.module';
 import { NetworkMonitoringModule } from './modules/device-monitoring/network-monitoring/network-monitoring.module';
 import { WebModule } from './modules/web/web.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -45,6 +46,9 @@ import { AppService } from './app.service';
 
     // Web interface
     WebModule,
+    // Rate limiting: generous global budget (dashboard polls several endpoints),
+    // action endpoints tighten this further via @Throttle.
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'dist', 'public'),
       serveRoot: '/',
