@@ -207,7 +207,15 @@ export class MinerScreenService {
         'DEBUG',
         'miner-manager',
       );
+    } finally {
+      // Sessions changed: force a fresh availability probe next time.
+      this.invalidateScreenAvailabilityCache();
     }
+  }
+
+  /** Drop the availability cache so the next check probes for real. */
+  invalidateScreenAvailabilityCache(): void {
+    this.screenAvailabilityCache = undefined;
   }
 
   /**

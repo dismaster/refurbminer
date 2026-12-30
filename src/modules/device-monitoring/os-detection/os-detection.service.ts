@@ -16,6 +16,9 @@ export class OsDetectionService implements OnModuleInit {
   private cachedCPUInfo: object | null = null;
   private cachedSystemInfo: object | null = null;
   private cachedIPAddress: string | null = null;
+  private cachedIPAddressAt = 0;
+  // IP can change mid-process (DHCP); cache briefly like other network facts.
+  private readonly IP_CACHE_TTL = 300000; // 5 minutes
 
   constructor(private readonly loggingService: LoggingService) {}
 
@@ -716,9 +719,19 @@ export class OsDetectionService implements OnModuleInit {
     return systemInfo;
   }
 
+  /** ✅ Cache the IP with a freshness timestamp */
+  private setCachedIp(ip: string): string {
+    this.cachedIPAddress = ip;
+    this.cachedIPAddressAt = Date.now();
+    return ip;
+  }
+
   /** ✅ Gets device IP Address */
   async getIPAddress(): Promise<string> {
-    if (this.cachedIPAddress !== null) {
+    if (
+      this.cachedIPAddress !== null &&
+      Date.now() - this.cachedIPAddressAt < this.IP_CACHE_TTL
+    ) {
       return this.cachedIPAddress;
     }
 
@@ -745,8 +758,7 @@ export class OsDetectionService implements OnModuleInit {
             'INFO',
             'os-detection',
           );
-          this.cachedIPAddress = ip;
-          return this.cachedIPAddress;
+          return this.setCachedIp(ip);
         }
       } catch (error) {
         // Continue to next method
@@ -767,8 +779,7 @@ export class OsDetectionService implements OnModuleInit {
             'INFO',
             'os-detection',
           );
-          this.cachedIPAddress = ip;
-          return this.cachedIPAddress;
+          return this.setCachedIp(ip);
         }
       } catch (error) {
         // Continue to next method
@@ -786,8 +797,7 @@ export class OsDetectionService implements OnModuleInit {
             'INFO',
             'os-detection',
           );
-          this.cachedIPAddress = ip;
-          return this.cachedIPAddress;
+          return this.setCachedIp(ip);
         }
       } catch (error) {
         // Continue to fallback
@@ -799,16 +809,14 @@ export class OsDetectionService implements OnModuleInit {
         'WARN',
         'os-detection',
       );
-      this.cachedIPAddress = '127.0.0.1';
-      return this.cachedIPAddress;
+      return this.setCachedIp('127.0.0.1');
     } catch (error) {
       this.loggingService.log(
         `Failed to fetch IP Address: ${error.message}`,
         'ERROR',
         'os-detection',
       );
-      this.cachedIPAddress = '127.0.0.1';
-      return this.cachedIPAddress;
+      return this.setCachedIp('127.0.0.1');
     }
   }
 

@@ -88,13 +88,6 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
   private isLoading: boolean = false; // Prevent multiple simultaneous reads
   private writeQueue: Promise<void> = Promise.resolve();
 
-  // API response cache to prevent excessive API calls
-  private apiCache: {
-    data: ApiConfigResponse | null;
-    timestamp: number;
-  } | null = null;
-  private readonly API_CACHE_TTL = 30000; // 30 seconds for API responses
-
   private lastSyncSuccessAt?: string;
 
   constructor(
@@ -928,18 +921,6 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
     this.configCache = null;
     this.loggingService.log(
       '🔄 Config cache cleared - next access will read from disk',
-      'DEBUG',
-      'config',
-    );
-  }
-
-  /**
-   * Clear API cache to force fresh API call
-   */
-  clearApiCache(): void {
-    this.apiCache = null;
-    this.loggingService.log(
-      '🔄 API cache cleared - next sync will fetch fresh data',
       'DEBUG',
       'config',
     );

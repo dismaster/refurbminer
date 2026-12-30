@@ -545,6 +545,14 @@ export class NetworkInfoUtil {
   }
 
   /**
+   * Drop the cached network snapshot so the next read probes for real.
+   * Called by network monitoring on connectivity transitions (down/up).
+   */
+  public static invalidateCache(): void {
+    this.networkInfoCache = null;
+  }
+
+  /**
    * Cleanup method to be called when app is shutting down
    * Clears all caches and cancels any pending requests
    */

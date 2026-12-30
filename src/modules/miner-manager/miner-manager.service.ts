@@ -335,9 +335,6 @@ export class MinerManagerService
    */
   private async performCleanup(): Promise<void> {
     try {
-      // Clear old cache entries in config service
-      this.configService.clearApiCache?.();
-
       // Clean up old log files and storage files
       await this.cleanupOldFiles();
 
@@ -1339,6 +1336,8 @@ export class MinerManagerService
           void this.logMinerError(error);
           return false;
         }
+        // Session exists now: drop any stale availability cache.
+        this.screenService.invalidateScreenAvailabilityCache();
 
         // If the miner dies right after launch (e.g. a broken libcurl on
         // Termux, issue #1), the restart loop would hide the real cause.

@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { execCommand as execCommandUtil } from '../../../shared/utils/exec-command.util';
 import { withTimeout } from '../../../shared/utils/async-timeout.util';
 import { OsDetectionService } from '../os-detection/os-detection.service';
+import { NetworkInfoUtil } from '../../telemetry/utils/network-info.util';
 import { ApiCommunicationService } from '../../api-communication/api-communication.service';
 import { LoggingService } from '../../logging/logging.service';
 import * as fs from 'fs';
@@ -338,8 +339,14 @@ export class NetworkMonitoringService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (connectivityLost || dnsResolutionFailed) {
+      if (!this.wasDisconnected) {
+        // Interface/DHCP likely changed: drop stale network snapshot.
+        NetworkInfoUtil.invalidateCache();
+      }
       this.wasDisconnected = true;
     } else if (this.wasDisconnected) {
+      // Recovery: fresh interface data may exist now (new IP, etc.).
+      NetworkInfoUtil.invalidateCache();
       this.loggingService.log(
         '✅ Network connectivity restored',
         'INFO',
