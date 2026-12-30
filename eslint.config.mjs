@@ -11,6 +11,7 @@ export default tseslint.config(
       'dist',
       'node_modules',
       'src/public/vendor',
+      'src/public/app.js',
     ],
   },
   eslint.configs.recommended,
