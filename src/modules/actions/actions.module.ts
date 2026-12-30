@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ActionsService } from './actions.service';
 import { ActionsController } from './actions.controller';
+import { SystemUpdateService } from './services/system-update.service';
+import { TorchService } from './services/torch.service';
 import { ConfigModule } from '../config/config.module';
 import { LoggingModule } from '../logging/logging.module';
 import { ApiCommunicationModule } from '../api-communication/api-communication.module';
@@ -15,7 +17,7 @@ import { OsDetectionModule } from '../device-monitoring/os-detection/os-detectio
     MinerManagerModule,
     OsDetectionModule,
   ],
-  providers: [ActionsService],
+  providers: [ActionsService, SystemUpdateService, TorchService],
   controllers: [ActionsController],
   exports: [ActionsService],
 })
