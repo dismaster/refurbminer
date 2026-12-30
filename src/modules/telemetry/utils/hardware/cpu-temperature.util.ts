@@ -1,6 +1,7 @@
 import { execCommand as execCommandUtil } from '../../../../shared/utils/exec-command.util';
 import { fileExists as fileExistsUtil } from '../../../../shared/utils/file-exists.util';
 import { isSuAvailable } from '../../../../shared/utils/su-check.util';
+import { parseLhmSensorJson, parseWmiSensorJson } from './lhm-temperature.util';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -82,10 +83,17 @@ export class CpuTemperatureUtil {
     }
   }
 
-  /** ✅ Windows: Get CPU temperature via WMI (if available) */
+  /** ✅ Windows: Get CPU temperature via LHM (optional) or WMI (if available) */
   private static async getWindowsCpuTemperature(
     log: (message: string, level: string, category: string) => void,
   ): Promise<number> {
+    // Optional: LibreHardwareMonitor web server (localhost:8085) or its
+    // headless CLI via WMI. Feature-detected; absent => fall through.
+    const lhmTemperature = await this.getLhmCpuTemperature(log);
+    if (lhmTemperature !== null) {
+      return lhmTemperature;
+    }
+
     try {
       const output = (
         await this.execCommand(
@@ -107,6 +115,61 @@ export class CpuTemperatureUtil {
       );
     }
     return 0;
+  }
+
+  /**
+   * Query LibreHardwareMonitor: Remote Web Server JSON first, then the
+   * WMI namespaces used by headless LHM CLI forks. Null when LHM is not
+   * running (the common case on dev machines).
+   */
+  private static async getLhmCpuTemperature(
+    log: (message: string, level: string, category: string) => void,
+  ): Promise<number | null> {
+    try {
+      const response = await fetch('http://127.0.0.1:8085/data.json', {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (response.ok) {
+        const temperature = parseLhmSensorJson(await response.json());
+        if (temperature !== null) {
+          log(
+            'Using LibreHardwareMonitor web server temperature',
+            'DEBUG',
+            'hardware',
+          );
+          return temperature;
+        }
+      }
+    } catch {
+      // LHM web server not running — try WMI
+    }
+
+    for (const namespace of [
+      'root/LibreHardwareMonitor',
+      'root/OpenHardwareMonitor',
+    ]) {
+      try {
+        const output = (
+          await this.execCommand(
+            `powershell -Command "Get-CimInstance -Namespace ${namespace} -ClassName Sensor -ErrorAction SilentlyContinue | ConvertTo-Json -Compress"`,
+            3000,
+          )
+        ).trim();
+        const temperature = parseWmiSensorJson(JSON.parse(output));
+        if (temperature !== null) {
+          log(
+            `Using LibreHardwareMonitor WMI temperature (${namespace})`,
+            'DEBUG',
+            'hardware',
+          );
+          return temperature;
+        }
+      } catch {
+        // namespace not populated — try next / give up
+      }
+    }
+
+    return null;
   }
 
   /** ✅ Helper function to determine if error should be suppressed based on environment */
