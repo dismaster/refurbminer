@@ -152,7 +152,8 @@ Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**
 ## Phase G — Strategisch (nur mit explizitem Go)
 
 - [ ] **G1** Riesen-Services splitten (bootstrap-G1-Muster: Orchestrator + kohärente Sub-Services): Reihenfolge nach Größe/Risiko: `miner-manager.service.ts` (2626 Z.) → `actions.service.ts` (1738) → `hardware-info.util.ts` (1539) → `network-info.util.ts` (1404). Pro Split: eigener Batch + Volles Gate + Smoke.
-- [ ] **G2** NestJS 12 Evaluations-Spike (kein Upgrade mehr!): Decision-Doku — Jest braucht Node ≥24.9 (ESM), Webpack-Flags deprecated (→ Rspack), Lifecycle-Hook-Reihenfolge ändert sich (`app.module.ts` hängt an Module-Reorder: "Bootstrap before MinerManager"!). Ergebnis: Go/No-Go + Migrationsplan.
+- [x] **G2** NestJS 12 Evaluations-Spike (kein Upgrade mehr!): Decision-Doku — Jest braucht Node ≥24.9 (ESM), Webpack-Flags deprecated (→ Rspack), Lifecycle-Hook-Reihenfolge ändert sich (`app.module.ts` hängt an Module-Reorder: "Bootstrap before MinerManager"!). Ergebnis: Go/No-Go + Migrationsplan.
+  - ✅ **NO-GO** (wiedervor Evaluate mid-2027): Hook-Order-Risiko (10 onModuleInit-Services + Order-Comments), Webpack→Rspack-Umbau + Termux-ungetestet, keine v12-Features nötig (0 Terminus/NATS/Fastify/direktes axios). Doku: `docs/NESTJS12_EVALUATION.md` (Audit-Tabelle + 5-Schritte-Migrationsplan).
 - [ ] **G3** Frontend-Extraktion aus `index.html`-Monolith (optional, erst wenn G1/G2 entschieden sind).
 - [ ] **G4** Retry-Dedup in miner-utils (miner-summary/threads/pool: identische AbortController+Retry-Schleifen) → shared util (Muster: async-timeout.util).
 
