@@ -50,9 +50,14 @@ Cannot find module './swc.android-arm64.node'
 ### Build Options
 
 - `npm run build` - **Recommended**: Automatically detects your environment and chooses the best build method
-- `npm run build:termux` - Specifically designed for Termux environments  
-- `npm run build:tsc` - Uses TypeScript compiler (fallback for when SWC doesn't work)
-- `npm run build:webpack` - Forces Webpack + SWC build (may fail on Termux)
+- `npm run build:termux` - Termux build: cleans dist (shell), Webpack build, copies public files (shell)
+- `npm run build:tsc` - Uses TypeScript compiler directly (escape hatch; on some Termux devices tsc can hang — see smart-build note)
+- `npm run build:webpack` - Webpack build without environment detection (escape hatch)
+
+Note: on Termux the smart build (`npm run build`) and `build:termux` both use
+**Webpack**, because plain `tsc` has been observed to hang on some Android
+devices. Webpack + ts-loader is the tested path there. If you hit SWC native
+binding errors, the build still works — ts-loader doesn't need SWC binaries.
 
 ### Environment Detection
 

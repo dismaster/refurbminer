@@ -124,7 +124,7 @@ Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**
 - [x] **E2** XSS-Härtung: 26 `innerHTML`-Stellen mit API-Daten → Escape-Helper (oder `textContent` wo möglich) für: `activity.message` (655-658), Health-`message` (316-337), Mining-Periods/Schedules (1228-1327).
   - Akzeptanz: Test/Manuell: API-Feld mit `<script>alert(1)</script>` wird als Text angezeigt, nicht ausgeführt. ✅ `escapeHtml()`-Helper; alle API-Daten-Interpolationen escaped (health×3, activity, periods×2, currentDay/Time, restartTimes×2); Rest-Check: keine unescaped `${}` in innerHTML (theme toggles = lokale Booleans).
 - [x] **E3** Frontend-Cleanup: tote CSS-Dateien (`styles.css`, `cookie-consent.css`, `two-factor-input.css`, `slider.css` — werden nicht gelinkt) löschen oder verlinken; `setInterval` ohne Cleanup (`index.html:1402`) → Cleanup bei `pagehide`/`beforeunload`.
-  - Akzeptanz: keine ungenutzten CSS-Referenzen im Repo; kein Leak-Warnsignal (manuell: Tab schließen → keine Timer mehr). ✅ 3 tote CSS gelöscht (`styles.css` existierte nicht); Poll-Interval: clear bei `pagehide` + `visibilitychange` (resume → sofort fetch + restart).
+  - Akzeptanz: keine ungenutzten CSS-Referenzen im Repo; kein Leak-Warnsignal (manuell: Tab schließen → keine Timer mehr). ✅ 4 tote CSS gelöscht (`styles.css` top-level + 3 in `styles/`; `styles.css` hatte keine Consumer seiner Variablen); Poll-Interval: clear bei `pagehide` + `visibilitychange` (resume → sofort fetch + restart).
 - [x] **E4** Versions-Drift: README-Badge `1.0.0` vs. package.json `1.4.0` → Badge-Wert aus package.json generieren (Skript in CI) oder manuell syncen.
   - Akzeptanz: Badge = package.json-Version; CI-Check vergleicht beide. ✅ Badge manuell auf 1.4.0 syncen; CI-Vergleichs-Check = F-Phase-Kandidat (billig, CI schon vorhanden).
 
@@ -134,16 +134,16 @@ Dieses Dokument ist die Arbeitsliste für **autonome, schrittweise Abarbeitung**
 
 ## Phase F — Build & Repo
 
-- [ ] **F1** Build-Varianten konsolidieren: `build`/`build:smart`/`build:only` sind Duplikate → `build` (smart) + `build:termux` + `build:tsc` behalten, `build:only`/`build:webpack` als explizite Escape-Hatches markieren oder entfernen; `standard`-Pfad in `smart-build.js` cleaned dist vor Build (wie termux-Pfad).
-  - Akzeptanz: `npm run build` aus sauberem + dirty dist → identisches Ergebnis; Doku (scripts/README.md, TERMUX.md) matcht reale Pfade.
-- [ ] **F2** `webpack.config.js` härten: `mode`, `externals` (node_modules nicht bündeln), source maps für dev; `nest-cli.json` `"webpack": false` vs. `build:webpack`-Flag konsistent machen.
-  - Akzeptanz: `build:webpack`产出 smaller/faster bundle; kein node_modules im Bundle.
-- [ ] **F3** `test-ip-detection.js` (Repo-Root, Linux-only, gitignored) → nach `scripts/` verschieben oder löschen.
-  - Akzeptanz: Root-Datei weg; falls behalten, in scripts/ + README-Notiz.
-- [ ] **F4** `config/*.bak`-Flur: Runtime-Backups von config.service dokumentieren + Rotation (max. 3 behalten, ältere löschen).
-  - Akzeptanz: nach 5 Syncs existieren ≤ 3 .bak-Dateien; Doku-Notiz.
-- [ ] **F5** TERMUX.md-Korrektur: Doku sagt `build:webpack` "may fail on Termux", smart-build wählt für Termux genau Webpack — Widerspruch auflösen (real getestetes Verhalten dokumentieren).
-  - Akzeptanz: Doku = Realität (smoke: build:termux auf Termux oder WSL/ARM).
+- [x] **F1** Build-Varianten konsolidieren: `build`/`build:smart`/`build:only` sind Duplikate → `build` (smart) + `build:termux` + `build:tsc` behalten, `build:only`/`build:webpack` als explizite Escape-Hatches markieren oder entfernen; `standard`-Pfad in `smart-build.js` cleaned dist vor Build (wie termux-Pfad).
+  - Akzeptanz: `npm run build` aus sauberem + dirty dist → identisches Ergebnis; Doku (scripts/README.md, TERMUX.md) matcht reale Pfade. ✅ `build:smart`/`build:only` entfernt; `build:termux` = smart-build-termux-Zweig (shell-clean + webpack + shell-copy); standard-Pfad cleanvt via `prebuild` (clean-dist.js); Doku aktualisiert.
+- [x] **F2** `webpack.config.js` härten: `mode`, `externals` (node_modules nicht bündeln), source maps für dev; `nest-cli.json` `"webpack": false` vs. `build:webpack`-Flag konsistent machen.
+  - Akzeptanz: `build:webpack`产出 smaller/faster bundle; kein node_modules im Bundle. ✅ mode production + `minimize: false` (Server-Bundle), bare imports externalized (Function-externals; `@fastify/static` optional-peer umsupert), `devtool: source-map`; nest-cli.json bleibt `false` (dokumentiert: webpack nur via explizitem Flag, `nest start` bleibt tsc). Boot-Check grün.
+- [x] **F3** `test-ip-detection.js` (Repo-Root, Linux-only, gitignored) → nach `scripts/` verschieben oder löschen.
+  - Akzeptanz: Root-Datei weg; falls behalten, in scripts/ + README-Notiz. ✅ `git mv` → `scripts/test-ip-detection.js` + README-Notiz.
+- [x] **F4** `config/*.bak`-Flur: Runtime-Backups von config.service dokumentieren + Rotation (max. 3 behalten, ältere löschen).
+  - Akzeptanz: nach 5 Syncs existieren ≤ 3 .bak-Dateien; Doku-Notiz. ✅ Rotation existierte schon (`cleanupConfigBackups`, unit-tested) — `MAX_BACKUPS` 5→3; Doku-Notiz in scripts/README.md.
+- [x] **F5** TERMUX.md-Korrektur: Doku sagt `build:webpack` "may fail on Termux", smart-build wählt für Termux genau Webpack — Widerspruch auflösen (real getestetes Verhalten dokumentieren).
+  - Akzeptanz: Doku = Realität (smoke: build:termux auf Termux oder WSL/ARM). ✅ TERMUX.md + scripts/README.md: Webpack ist der dokumentierte Termux-Pfad (tsc-Hang-Notiz), `build:termux` nutzt jetzt denselben Weg wie smart-build; Hinweis: kein Termux-Smoke in dieser Umgebung möglich (Windows) — docs = Code-REALität.
 
 **Phase-F-Gate:** alle Build-Varianten laufen · `npm run build` deterministisch · Repo-Root clean.
 

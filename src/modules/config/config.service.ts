@@ -80,7 +80,7 @@ export class ConfigService implements OnModuleInit, OnApplicationShutdown {
   private syncInterval?: NodeJS.Timeout;
   private syncInFlight = false;
   private apiUrl: string;
-  private readonly MAX_BACKUPS = 5; // Maximum number of backup files to keep
+  private readonly MAX_BACKUPS = 3; // Maximum number of backup files to keep
 
   // Enhanced cache to prevent excessive file reads within the same minute
   private configCache: { data: Config | null; timestamp: number } | null = null;
